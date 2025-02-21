@@ -3,14 +3,39 @@ import { ArrowRight, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import Navbar from "@/components/Navbar";
 import ContactSection from "@/components/ContactSection";
+import ChatBot from "@/components/ChatBot";
 
 const features = [
-  "Central Telefônica em Nuvem",
-  "Gravação de Chamadas",
-  "URA Personalizável",
-  "Integrações CRM",
-  "Relatórios Detalhados",
-  "Suporte 24/7",
+  {
+    title: "Central Telefônica em Nuvem",
+    description: "Sistema completo de telefonia hospedado na nuvem, permitindo acesso seguro de qualquer lugar e reduzindo custos com infraestrutura.",
+    link: "/central-telefonica"
+  },
+  {
+    title: "Gravação de Chamadas",
+    description: "Armazenamento seguro e organizado de todas as chamadas, com fácil acesso para consultas e controle de qualidade.",
+    link: "/gravacao-chamadas"
+  },
+  {
+    title: "URA Personalizável",
+    description: "Crie menus interativos personalizados para atendimento automático, otimizando o direcionamento de chamadas.",
+    link: "/ura"
+  },
+  {
+    title: "Integrações CRM",
+    description: "Conecte seu sistema telefônico com as principais plataformas de CRM do mercado para uma gestão unificada.",
+    link: "/integracoes"
+  },
+  {
+    title: "Relatórios Detalhados",
+    description: "Análises completas do seu sistema telefônico, incluindo métricas de atendimento, volume de chamadas e desempenho.",
+    link: "/relatorios"
+  },
+  {
+    title: "Suporte 24/7",
+    description: "Equipe técnica especializada disponível 24 horas por dia, 7 dias por semana para garantir o funcionamento contínuo do seu sistema.",
+    link: "/suporte"
+  }
 ];
 
 const Index = () => {
@@ -33,7 +58,10 @@ const Index = () => {
                 Comece Agora
                 <ArrowRight className="ml-2 h-5 w-5" />
               </Button>
-              <Button variant="outline" size="lg">Saiba Mais</Button>
+              <Button variant="outline" size="lg">
+                Saiba Mais
+                <ArrowRight className="ml-2 h-5 w-5" />
+              </Button>
             </div>
           </div>
         </div>
@@ -56,11 +84,24 @@ const Index = () => {
                 className="p-6 bg-white rounded-lg shadow-sm border animate-fade-up hover:shadow-md transition-shadow"
                 style={{ animationDelay: `${index * 100}ms` }}
               >
-                <div className="flex items-center space-x-3">
-                  <div className="bg-primary/10 p-2 rounded-full">
+                <div className="flex items-start space-x-3 mb-4">
+                  <div className="bg-primary/10 p-2 rounded-full mt-1">
                     <Check className="h-5 w-5 text-primary" />
                   </div>
-                  <h3 className="font-semibold">{feature}</h3>
+                  <div>
+                    <h3 className="font-semibold">{feature.title}</h3>
+                    <p className="text-muted-foreground mt-2 text-sm">
+                      {feature.description}
+                    </p>
+                  </div>
+                </div>
+                <div className="mt-4 flex justify-end">
+                  <Button variant="ghost" size="sm" className="text-primary" asChild>
+                    <a href={feature.link}>
+                      Saiba Mais
+                      <ArrowRight className="ml-2 h-4 w-4" />
+                    </a>
+                  </Button>
                 </div>
               </div>
             ))}
@@ -81,6 +122,9 @@ const Index = () => {
           </div>
         </div>
       </footer>
+
+      {/* Chatbot */}
+      <ChatBot />
     </div>
   );
 };
