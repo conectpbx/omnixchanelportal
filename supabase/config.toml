@@ -1,0 +1,10 @@
+project_id = "nskpveerajjeyafcxobq"
+
+[functions.evolution-webhook]
+verify_jwt = false
+
+[functions.zoho-oauth-callback]
+verify_jwt = false
+
+[functions.queue-worker]
+verify_jwt = false

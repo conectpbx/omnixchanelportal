@@ -1,0 +1,188 @@
+import { useEffect, useState } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/contexts/AuthContext";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
+import { Badge } from "@/components/ui/badge";
+import { Plus, UserPlus, ShieldOff } from "lucide-react";
+import { toast } from "sonner";
+
+export default function AdminOrganizations() {
+  const { isSuperAdmin, refresh } = useAuth();
+  const [orgs, setOrgs] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [open, setOpen] = useState(false);
+  const [memberOpen, setMemberOpen] = useState<string | null>(null);
+  const [members, setMembers] = useState<Record<string, any[]>>({});
+  const [memberRole, setMemberRole] = useState("agent");
+
+  const load = async () => {
+    setLoading(true);
+    const { data } = await supabase.from("organizations").select("*").order("created_at", { ascending: false });
+    setOrgs(data ?? []);
+    setLoading(false);
+  };
+  useEffect(() => { if (isSuperAdmin) load(); }, [isSuperAdmin]);
+
+  const loadMembers = async (orgId: string) => {
+    const { data } = await supabase
+      .from("organization_members")
+      .select("id, role, user_id, profile:profiles(email, full_name)")
+      .eq("organization_id", orgId);
+    setMembers((m) => ({ ...m, [orgId]: data ?? [] }));
+  };
+
+  const onCreate = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const fd = new FormData(e.currentTarget);
+    const name = String(fd.get("name") ?? "").trim();
+    const slug = String(fd.get("slug") ?? "").trim().toLowerCase().replace(/[^a-z0-9-]/g, "-");
+    if (!name || !slug) return toast.error("Preencha nome e slug");
+    const { error } = await supabase.from("organizations").insert({
+      name, slug, plan: String(fd.get("plan") ?? "trial") as any,
+    });
+    if (error) return toast.error(error.message);
+    toast.success("Organização criada");
+    setOpen(false);
+    load();
+  };
+
+  const addMember = async (orgId: string, email: string) => {
+    if (!email.trim()) return;
+    // Find profile by email
+    const { data: profile } = await supabase.from("profiles").select("id").eq("email", email.trim().toLowerCase()).maybeSingle();
+    if (!profile) return toast.error("Usuário não encontrado. Peça que ele se cadastre primeiro.");
+    const { error } = await supabase.from("organization_members").insert({
+      organization_id: orgId,
+      user_id: profile.id,
+      role: memberRole as any,
+    });
+    if (error) return toast.error(error.message);
+    toast.success("Membro adicionado");
+    loadMembers(orgId);
+    refresh();
+  };
+
+  const removeMember = async (id: string, orgId: string) => {
+    if (!confirm("Remover membro?")) return;
+    await supabase.from("organization_members").delete().eq("id", id);
+    loadMembers(orgId);
+  };
+
+  if (!isSuperAdmin) {
+    return (
+      <div className="max-w-md mx-auto mt-20 text-center">
+        <ShieldOff className="h-10 w-10 mx-auto text-muted-foreground mb-3" />
+        <h2 className="text-xl font-semibold">Acesso restrito</h2>
+        <p className="text-muted-foreground mt-1 text-sm">Apenas super administradores da plataforma podem acessar esta página.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6 animate-fade-up">
+      <div className="flex items-end justify-between flex-wrap gap-3">
+        <div>
+          <h1 className="text-2xl md:text-3xl font-bold tracking-tight">Organizações</h1>
+          <p className="text-muted-foreground mt-1">Crie tenants e gerencie seus membros.</p>
+        </div>
+        <Dialog open={open} onOpenChange={setOpen}>
+          <DialogTrigger asChild><Button><Plus className="mr-2 h-4 w-4" /> Nova organização</Button></DialogTrigger>
+          <DialogContent>
+            <DialogHeader><DialogTitle>Nova organização</DialogTitle></DialogHeader>
+            <form onSubmit={onCreate} className="space-y-4">
+              <div><Label>Nome</Label><Input name="name" required /></div>
+              <div><Label>Slug</Label><Input name="slug" required placeholder="acme-corp" /></div>
+              <div>
+                <Label>Plano</Label>
+                <Select name="plan" defaultValue="trial">
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="trial">Trial</SelectItem>
+                    <SelectItem value="starter">Starter</SelectItem>
+                    <SelectItem value="pro">Pro</SelectItem>
+                    <SelectItem value="enterprise">Enterprise</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <DialogFooter><Button type="submit">Criar</Button></DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
+      </div>
+
+      {loading ? <p className="text-sm text-muted-foreground">Carregando...</p>
+        : orgs.length === 0 ? <p className="text-sm text-muted-foreground">Nenhuma organização ainda.</p>
+        : (
+        <div className="space-y-3">
+          {orgs.map((o) => (
+            <Card key={o.id}>
+              <CardHeader className="flex flex-row items-start justify-between gap-3">
+                <div>
+                  <CardTitle className="text-base flex items-center gap-2">
+                    {o.name} <Badge variant="outline">{o.plan}</Badge>
+                    {!o.is_active && <Badge variant="destructive">inativo</Badge>}
+                  </CardTitle>
+                  <p className="text-xs text-muted-foreground mt-1">slug: {o.slug}</p>
+                </div>
+                <Dialog open={memberOpen === o.id} onOpenChange={(v) => { setMemberOpen(v ? o.id : null); if (v) loadMembers(o.id); }}>
+                  <DialogTrigger asChild>
+                    <Button size="sm" variant="outline"><UserPlus className="mr-2 h-4 w-4" /> Membros</Button>
+                  </DialogTrigger>
+                  <DialogContent>
+                    <DialogHeader><DialogTitle>Membros — {o.name}</DialogTitle></DialogHeader>
+                    <AddMemberForm onAdd={(email) => addMember(o.id, email)} role={memberRole} setRole={setMemberRole} />
+                    <ul className="divide-y border rounded-md">
+                      {(members[o.id] ?? []).length === 0 && <li className="p-3 text-sm text-muted-foreground">Sem membros.</li>}
+                      {(members[o.id] ?? []).map((m) => (
+                        <li key={m.id} className="p-3 flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="text-sm font-medium truncate">{m.profile?.full_name ?? "—"}</div>
+                            <div className="text-xs text-muted-foreground truncate">{m.profile?.email}</div>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <Badge variant="secondary" className="capitalize">{m.role}</Badge>
+                            <Button size="sm" variant="ghost" onClick={() => removeMember(m.id, o.id)}>Remover</Button>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  </DialogContent>
+                </Dialog>
+              </CardHeader>
+              <CardContent className="text-xs text-muted-foreground">
+                Criada em {new Date(o.created_at).toLocaleDateString("pt-BR")}
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function AddMemberForm({ onAdd, role, setRole }: { onAdd: (email: string) => void; role: string; setRole: (s: string) => void }) {
+  const [email, setEmail] = useState("");
+  return (
+    <div className="flex gap-2 items-end">
+      <div className="flex-1"><Label>E-mail do usuário</Label><Input value={email} onChange={(e) => setEmail(e.target.value)} type="email" /></div>
+      <div>
+        <Label>Papel</Label>
+        <Select value={role} onValueChange={setRole}>
+          <SelectTrigger className="w-32"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="owner">Owner</SelectItem>
+            <SelectItem value="admin">Admin</SelectItem>
+            <SelectItem value="agent">Agent</SelectItem>
+            <SelectItem value="viewer">Viewer</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+      <Button onClick={() => { onAdd(email); setEmail(""); }}>Adicionar</Button>
+    </div>
+  );
+}
