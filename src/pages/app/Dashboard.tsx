@@ -1,0 +1,119 @@
+import { useEffect, useState } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import { useActiveOrg } from "@/hooks/useActiveOrg";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { MessageSquare, Workflow, Ticket, AlertTriangle } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
+
+export default function Dashboard() {
+  const { organizationId, organization, role } = useActiveOrg();
+  const [loading, setLoading] = useState(true);
+  const [kpi, setKpi] = useState({ messages: 0, rules: 0, tickets: 0, errors: 0 });
+  const [recent, setRecent] = useState<any[]>([]);
+
+  useEffect(() => {
+    if (!organizationId) { setLoading(false); return; }
+    (async () => {
+      setLoading(true);
+      const since = new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString();
+      const [m, r, t, e, recents] = await Promise.all([
+        supabase.from("evolution_messages").select("*", { count: "exact", head: true }).eq("organization_id", organizationId).gte("created_at", since),
+        supabase.from("automation_rules").select("*", { count: "exact", head: true }).eq("organization_id", organizationId).eq("is_active", true),
+        supabase.from("zoho_tickets").select("*", { count: "exact", head: true }).eq("organization_id", organizationId).gte("created_at", since),
+        supabase.from("event_logs").select("*", { count: "exact", head: true }).eq("organization_id", organizationId).in("level", ["error", "critical"]).gte("created_at", since),
+        supabase.from("event_logs").select("*").eq("organization_id", organizationId).order("created_at", { ascending: false }).limit(8),
+      ]);
+      setKpi({
+        messages: m.count ?? 0,
+        rules: r.count ?? 0,
+        tickets: t.count ?? 0,
+        errors: e.count ?? 0,
+      });
+      setRecent(recents.data ?? []);
+      setLoading(false);
+    })();
+  }, [organizationId]);
+
+  if (!organizationId) {
+    return <EmptyOrg />;
+  }
+
+  return (
+    <div className="space-y-8 animate-fade-up">
+      <div>
+        <h1 className="text-2xl md:text-3xl font-bold tracking-tight">Dashboard</h1>
+        <p className="text-muted-foreground mt-1">
+          {organization?.name} · papel: <span className="capitalize">{role}</span>
+        </p>
+      </div>
+
+      <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-4">
+        <KpiCard icon={MessageSquare} label="Mensagens (7d)" value={kpi.messages} loading={loading} />
+        <KpiCard icon={Workflow} label="Regras ativas" value={kpi.rules} loading={loading} />
+        <KpiCard icon={Ticket} label="Tickets criados (7d)" value={kpi.tickets} loading={loading} />
+        <KpiCard icon={AlertTriangle} label="Erros (7d)" value={kpi.errors} loading={loading} variant={kpi.errors > 0 ? "warning" : "default"} />
+      </div>
+
+      <Card>
+        <CardHeader><CardTitle>Atividade recente</CardTitle></CardHeader>
+        <CardContent>
+          {loading ? (
+            <div className="space-y-2">{Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-10 w-full" />)}</div>
+          ) : recent.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Nenhum evento registrado ainda.</p>
+          ) : (
+            <ul className="divide-y">
+              {recent.map((e) => (
+                <li key={e.id} className="py-3 flex items-start gap-3">
+                  <span className={`mt-1 h-2 w-2 rounded-full ${
+                    e.level === "error" || e.level === "critical" ? "bg-destructive" :
+                    e.level === "warning" ? "bg-warning" : "bg-success"
+                  }`} />
+                  <div className="flex-1 min-w-0">
+                    <div className="text-sm font-medium">{e.action}</div>
+                    <div className="text-xs text-muted-foreground truncate">{e.message}</div>
+                  </div>
+                  <div className="text-xs text-muted-foreground whitespace-nowrap">
+                    {new Date(e.created_at).toLocaleString("pt-BR")}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+function KpiCard({ icon: Icon, label, value, loading, variant = "default" }: any) {
+  return (
+    <Card>
+      <CardContent className="p-5 flex items-center gap-4">
+        <div className={`h-11 w-11 rounded-lg grid place-items-center ${
+          variant === "warning" ? "bg-destructive/10 text-destructive" : "bg-primary-soft text-primary"
+        }`}>
+          <Icon className="h-5 w-5" />
+        </div>
+        <div className="min-w-0">
+          <div className="text-xs uppercase tracking-wider text-muted-foreground">{label}</div>
+          {loading ? <Skeleton className="h-7 w-16 mt-1" /> : <div className="text-2xl font-bold">{value}</div>}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function EmptyOrg() {
+  return (
+    <div className="max-w-md mx-auto mt-20 text-center">
+      <div className="w-14 h-14 rounded-full bg-primary-soft text-primary grid place-items-center mx-auto mb-4">
+        <AlertTriangle className="h-6 w-6" />
+      </div>
+      <h2 className="text-xl font-semibold">Sem organização ativa</h2>
+      <p className="text-muted-foreground mt-2 text-sm">
+        Você ainda não pertence a nenhuma organização. Solicite ao administrador da plataforma para vincular sua conta.
+      </p>
+    </div>
+  );
+}
