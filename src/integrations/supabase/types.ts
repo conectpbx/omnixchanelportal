@@ -14,6 +14,291 @@ export type Database = {
   }
   public: {
     Tables: {
+      automation_rules: {
+        Row: {
+          case_sensitive: boolean
+          created_at: string
+          description: string | null
+          group_jids: string[]
+          id: string
+          instance_id: string | null
+          is_active: boolean
+          keywords: string[]
+          match_type: Database["public"]["Enums"]["rule_match_type"]
+          name: string
+          organization_id: string
+          ticket_priority: string
+          ticket_subject_template: string
+          updated_at: string
+          zoho_department_id: string | null
+        }
+        Insert: {
+          case_sensitive?: boolean
+          created_at?: string
+          description?: string | null
+          group_jids?: string[]
+          id?: string
+          instance_id?: string | null
+          is_active?: boolean
+          keywords?: string[]
+          match_type?: Database["public"]["Enums"]["rule_match_type"]
+          name: string
+          organization_id: string
+          ticket_priority?: string
+          ticket_subject_template?: string
+          updated_at?: string
+          zoho_department_id?: string | null
+        }
+        Update: {
+          case_sensitive?: boolean
+          created_at?: string
+          description?: string | null
+          group_jids?: string[]
+          id?: string
+          instance_id?: string | null
+          is_active?: boolean
+          keywords?: string[]
+          match_type?: Database["public"]["Enums"]["rule_match_type"]
+          name?: string
+          organization_id?: string
+          ticket_priority?: string
+          ticket_subject_template?: string
+          updated_at?: string
+          zoho_department_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "automation_rules_instance_id_fkey"
+            columns: ["instance_id"]
+            isOneToOne: false
+            referencedRelation: "evolution_instances"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "automation_rules_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      event_logs: {
+        Row: {
+          action: string
+          created_at: string
+          id: string
+          level: Database["public"]["Enums"]["event_level"]
+          message: string
+          metadata: Json
+          organization_id: string | null
+          source: string
+          user_id: string | null
+        }
+        Insert: {
+          action: string
+          created_at?: string
+          id?: string
+          level?: Database["public"]["Enums"]["event_level"]
+          message: string
+          metadata?: Json
+          organization_id?: string | null
+          source: string
+          user_id?: string | null
+        }
+        Update: {
+          action?: string
+          created_at?: string
+          id?: string
+          level?: Database["public"]["Enums"]["event_level"]
+          message?: string
+          metadata?: Json
+          organization_id?: string | null
+          source?: string
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "event_logs_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      evolution_instances: {
+        Row: {
+          api_key: string
+          base_url: string
+          created_at: string
+          id: string
+          instance_name: string
+          last_seen_at: string | null
+          name: string
+          organization_id: string
+          status: Database["public"]["Enums"]["instance_status"]
+          updated_at: string
+          webhook_token: string
+        }
+        Insert: {
+          api_key: string
+          base_url: string
+          created_at?: string
+          id?: string
+          instance_name: string
+          last_seen_at?: string | null
+          name: string
+          organization_id: string
+          status?: Database["public"]["Enums"]["instance_status"]
+          updated_at?: string
+          webhook_token?: string
+        }
+        Update: {
+          api_key?: string
+          base_url?: string
+          created_at?: string
+          id?: string
+          instance_name?: string
+          last_seen_at?: string | null
+          name?: string
+          organization_id?: string
+          status?: Database["public"]["Enums"]["instance_status"]
+          updated_at?: string
+          webhook_token?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "evolution_instances_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      evolution_messages: {
+        Row: {
+          body: string | null
+          created_at: string
+          external_id: string
+          from_me: boolean
+          group_name: string | null
+          id: string
+          instance_id: string
+          is_group: boolean
+          message_timestamp: string
+          message_type: string
+          organization_id: string
+          raw: Json
+          remote_jid: string
+          sender_jid: string | null
+          sender_name: string | null
+        }
+        Insert: {
+          body?: string | null
+          created_at?: string
+          external_id: string
+          from_me?: boolean
+          group_name?: string | null
+          id?: string
+          instance_id: string
+          is_group?: boolean
+          message_timestamp?: string
+          message_type?: string
+          organization_id: string
+          raw?: Json
+          remote_jid: string
+          sender_jid?: string | null
+          sender_name?: string | null
+        }
+        Update: {
+          body?: string | null
+          created_at?: string
+          external_id?: string
+          from_me?: boolean
+          group_name?: string | null
+          id?: string
+          instance_id?: string
+          is_group?: boolean
+          message_timestamp?: string
+          message_type?: string
+          organization_id?: string
+          raw?: Json
+          remote_jid?: string
+          sender_jid?: string | null
+          sender_name?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "evolution_messages_instance_id_fkey"
+            columns: ["instance_id"]
+            isOneToOne: false
+            referencedRelation: "evolution_instances"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "evolution_messages_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      job_queue: {
+        Row: {
+          attempts: number
+          completed_at: string | null
+          created_at: string
+          error_message: string | null
+          id: string
+          job_type: string
+          max_attempts: number
+          organization_id: string | null
+          payload: Json
+          scheduled_at: string
+          started_at: string | null
+          status: Database["public"]["Enums"]["job_status"]
+        }
+        Insert: {
+          attempts?: number
+          completed_at?: string | null
+          created_at?: string
+          error_message?: string | null
+          id?: string
+          job_type: string
+          max_attempts?: number
+          organization_id?: string | null
+          payload?: Json
+          scheduled_at?: string
+          started_at?: string | null
+          status?: Database["public"]["Enums"]["job_status"]
+        }
+        Update: {
+          attempts?: number
+          completed_at?: string | null
+          created_at?: string
+          error_message?: string | null
+          id?: string
+          job_type?: string
+          max_attempts?: number
+          organization_id?: string | null
+          payload?: Json
+          scheduled_at?: string
+          started_at?: string | null
+          status?: Database["public"]["Enums"]["job_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "job_queue_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       organization_members: {
         Row: {
           created_at: string
@@ -118,6 +403,182 @@ export type Database = {
         }
         Relationships: []
       }
+      rule_executions: {
+        Row: {
+          error_message: string | null
+          executed_at: string
+          id: string
+          matched: boolean
+          message_id: string | null
+          organization_id: string
+          rule_id: string
+          ticket_id: string | null
+        }
+        Insert: {
+          error_message?: string | null
+          executed_at?: string
+          id?: string
+          matched: boolean
+          message_id?: string | null
+          organization_id: string
+          rule_id: string
+          ticket_id?: string | null
+        }
+        Update: {
+          error_message?: string | null
+          executed_at?: string
+          id?: string
+          matched?: boolean
+          message_id?: string | null
+          organization_id?: string
+          rule_id?: string
+          ticket_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rule_executions_message_id_fkey"
+            columns: ["message_id"]
+            isOneToOne: false
+            referencedRelation: "evolution_messages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rule_executions_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rule_executions_rule_id_fkey"
+            columns: ["rule_id"]
+            isOneToOne: false
+            referencedRelation: "automation_rules"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rule_executions_ticket_id_fkey"
+            columns: ["ticket_id"]
+            isOneToOne: false
+            referencedRelation: "zoho_tickets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      zoho_integrations: {
+        Row: {
+          access_token: string | null
+          created_at: string
+          data_center: string
+          default_department_id: string | null
+          id: string
+          is_active: boolean
+          org_id: string
+          organization_id: string
+          refresh_token: string
+          token_expires_at: string | null
+          updated_at: string
+        }
+        Insert: {
+          access_token?: string | null
+          created_at?: string
+          data_center?: string
+          default_department_id?: string | null
+          id?: string
+          is_active?: boolean
+          org_id: string
+          organization_id: string
+          refresh_token: string
+          token_expires_at?: string | null
+          updated_at?: string
+        }
+        Update: {
+          access_token?: string | null
+          created_at?: string
+          data_center?: string
+          default_department_id?: string | null
+          id?: string
+          is_active?: boolean
+          org_id?: string
+          organization_id?: string
+          refresh_token?: string
+          token_expires_at?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "zoho_integrations_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: true
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      zoho_tickets: {
+        Row: {
+          created_at: string
+          error_message: string | null
+          id: string
+          message_id: string | null
+          organization_id: string
+          rule_id: string | null
+          status: Database["public"]["Enums"]["ticket_status"]
+          subject: string
+          updated_at: string
+          zoho_ticket_id: string | null
+          zoho_ticket_number: string | null
+        }
+        Insert: {
+          created_at?: string
+          error_message?: string | null
+          id?: string
+          message_id?: string | null
+          organization_id: string
+          rule_id?: string | null
+          status?: Database["public"]["Enums"]["ticket_status"]
+          subject: string
+          updated_at?: string
+          zoho_ticket_id?: string | null
+          zoho_ticket_number?: string | null
+        }
+        Update: {
+          created_at?: string
+          error_message?: string | null
+          id?: string
+          message_id?: string | null
+          organization_id?: string
+          rule_id?: string | null
+          status?: Database["public"]["Enums"]["ticket_status"]
+          subject?: string
+          updated_at?: string
+          zoho_ticket_id?: string | null
+          zoho_ticket_number?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "zoho_tickets_message_id_fkey"
+            columns: ["message_id"]
+            isOneToOne: false
+            referencedRelation: "evolution_messages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "zoho_tickets_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "zoho_tickets_rule_fk"
+            columns: ["rule_id"]
+            isOneToOne: false
+            referencedRelation: "automation_rules"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
@@ -140,7 +601,12 @@ export type Database = {
     }
     Enums: {
       app_role: "super_admin" | "owner" | "admin" | "agent" | "viewer"
+      event_level: "info" | "warning" | "error" | "critical"
+      instance_status: "disconnected" | "connecting" | "connected" | "error"
+      job_status: "pending" | "processing" | "completed" | "failed"
       org_plan: "trial" | "starter" | "pro" | "enterprise"
+      rule_match_type: "any_keyword" | "all_keywords" | "regex"
+      ticket_status: "pending" | "created" | "failed"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -269,7 +735,12 @@ export const Constants = {
   public: {
     Enums: {
       app_role: ["super_admin", "owner", "admin", "agent", "viewer"],
+      event_level: ["info", "warning", "error", "critical"],
+      instance_status: ["disconnected", "connecting", "connected", "error"],
+      job_status: ["pending", "processing", "completed", "failed"],
       org_plan: ["trial", "starter", "pro", "enterprise"],
+      rule_match_type: ["any_keyword", "all_keywords", "regex"],
+      ticket_status: ["pending", "created", "failed"],
     },
   },
 } as const
