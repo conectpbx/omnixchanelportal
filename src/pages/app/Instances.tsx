@@ -47,10 +47,13 @@ export default function Instances() {
     });
     if (!parsed.success) return toast.error(parsed.error.errors[0].message);
     setSubmitting(true);
-    const { error } = await supabase.from("evolution_instances").insert({
+    const { error } = await supabase.from("evolution_instances").insert([{
       organization_id: organizationId!,
-      ...parsed.data,
-    });
+      name: parsed.data.name,
+      instance_name: parsed.data.instance_name,
+      base_url: parsed.data.base_url,
+      api_key: parsed.data.api_key,
+    }]);
     setSubmitting(false);
     if (error) return toast.error(error.message);
     toast.success("Instância criada");
