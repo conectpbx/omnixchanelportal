@@ -91,10 +91,10 @@ export default function Rules() {
                 <div><Label>Nome</Label><Input name="name" required maxLength={80} /></div>
                 <div>
                   <Label>Instância</Label>
-                  <Select value={instanceId} onValueChange={setInstanceId}>
+                    <Select value={instanceId || "__all__"} onValueChange={(v) => setInstanceId(v === "__all__" ? "" : v)}>
                     <SelectTrigger><SelectValue placeholder="Todas" /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="">Todas</SelectItem>
+                      <SelectItem value="__all__">Todas</SelectItem>
                       {instances.map((i) => <SelectItem key={i.id} value={i.id}>{i.name}</SelectItem>)}
                     </SelectContent>
                   </Select>
