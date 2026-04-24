@@ -2,8 +2,10 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useActiveOrg } from "@/hooks/useActiveOrg";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { MessageSquare, Workflow, Ticket, AlertTriangle } from "lucide-react";
+import { MessageSquare, Workflow, Ticket, AlertTriangle, Smartphone } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Badge } from "@/components/ui/badge";
+import { Link } from "react-router-dom";
 
 export default function Dashboard() {
   const { organizationId, organization, role } = useActiveOrg();
