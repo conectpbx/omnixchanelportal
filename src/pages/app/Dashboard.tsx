@@ -12,18 +12,20 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true);
   const [kpi, setKpi] = useState({ messages: 0, rules: 0, tickets: 0, errors: 0 });
   const [recent, setRecent] = useState<any[]>([]);
+  const [instances, setInstances] = useState<any[]>([]);
 
   useEffect(() => {
     if (!organizationId) { setLoading(false); return; }
     (async () => {
       setLoading(true);
       const since = new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString();
-      const [m, r, t, e, recents] = await Promise.all([
+      const [m, r, t, e, recents, inst] = await Promise.all([
         supabase.from("evolution_messages").select("*", { count: "exact", head: true }).eq("organization_id", organizationId).gte("created_at", since),
         supabase.from("automation_rules").select("*", { count: "exact", head: true }).eq("organization_id", organizationId).eq("is_active", true),
         supabase.from("zoho_tickets").select("*", { count: "exact", head: true }).eq("organization_id", organizationId).gte("created_at", since),
         supabase.from("event_logs").select("*", { count: "exact", head: true }).eq("organization_id", organizationId).in("level", ["error", "critical"]).gte("created_at", since),
         supabase.from("event_logs").select("*").eq("organization_id", organizationId).order("created_at", { ascending: false }).limit(8),
+        supabase.from("evolution_instances").select("id, name, instance_name, status, last_polled_at, last_seen_at, poll_interval_sec").eq("organization_id", organizationId).order("created_at", { ascending: false }),
       ]);
       setKpi({
         messages: m.count ?? 0,
@@ -32,6 +34,7 @@ export default function Dashboard() {
         errors: e.count ?? 0,
       });
       setRecent(recents.data ?? []);
+      setInstances(inst.data ?? []);
       setLoading(false);
     })();
   }, [organizationId]);
