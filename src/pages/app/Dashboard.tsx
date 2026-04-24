@@ -2,26 +2,30 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useActiveOrg } from "@/hooks/useActiveOrg";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { MessageSquare, Workflow, Ticket, AlertTriangle } from "lucide-react";
+import { MessageSquare, Workflow, Ticket, AlertTriangle, Smartphone } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Badge } from "@/components/ui/badge";
+import { Link } from "react-router-dom";
 
 export default function Dashboard() {
   const { organizationId, organization, role } = useActiveOrg();
   const [loading, setLoading] = useState(true);
   const [kpi, setKpi] = useState({ messages: 0, rules: 0, tickets: 0, errors: 0 });
   const [recent, setRecent] = useState<any[]>([]);
+  const [instances, setInstances] = useState<any[]>([]);
 
   useEffect(() => {
     if (!organizationId) { setLoading(false); return; }
     (async () => {
       setLoading(true);
       const since = new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString();
-      const [m, r, t, e, recents] = await Promise.all([
+      const [m, r, t, e, recents, inst] = await Promise.all([
         supabase.from("evolution_messages").select("*", { count: "exact", head: true }).eq("organization_id", organizationId).gte("created_at", since),
         supabase.from("automation_rules").select("*", { count: "exact", head: true }).eq("organization_id", organizationId).eq("is_active", true),
         supabase.from("zoho_tickets").select("*", { count: "exact", head: true }).eq("organization_id", organizationId).gte("created_at", since),
         supabase.from("event_logs").select("*", { count: "exact", head: true }).eq("organization_id", organizationId).in("level", ["error", "critical"]).gte("created_at", since),
         supabase.from("event_logs").select("*").eq("organization_id", organizationId).order("created_at", { ascending: false }).limit(8),
+        supabase.from("evolution_instances").select("id, name, instance_name, status, last_polled_at, last_seen_at, poll_interval_sec").eq("organization_id", organizationId).order("created_at", { ascending: false }),
       ]);
       setKpi({
         messages: m.count ?? 0,
@@ -30,6 +34,7 @@ export default function Dashboard() {
         errors: e.count ?? 0,
       });
       setRecent(recents.data ?? []);
+      setInstances(inst.data ?? []);
       setLoading(false);
     })();
   }, [organizationId]);
@@ -53,6 +58,41 @@ export default function Dashboard() {
         <KpiCard icon={Ticket} label="Tickets criados (7d)" value={kpi.tickets} loading={loading} />
         <KpiCard icon={AlertTriangle} label="Erros (7d)" value={kpi.errors} loading={loading} variant={kpi.errors > 0 ? "warning" : "default"} />
       </div>
+
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between">
+          <CardTitle className="flex items-center gap-2"><Smartphone className="h-4 w-4" /> Instâncias Evolution</CardTitle>
+          <Link to="/app/instances" className="text-xs text-primary hover:underline">Gerenciar →</Link>
+        </CardHeader>
+        <CardContent>
+          {loading ? (
+            <div className="space-y-2">{Array.from({ length: 2 }).map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}</div>
+          ) : instances.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Nenhuma instância configurada. <Link to="/app/instances" className="text-primary hover:underline">Adicionar a primeira</Link>.</p>
+          ) : (
+            <ul className="divide-y">
+              {instances.map((it) => (
+                <li key={it.id} className="py-3 flex items-center gap-3">
+                  <span className={`h-2.5 w-2.5 rounded-full ${
+                    it.status === "connected" ? "bg-success" :
+                    it.status === "connecting" ? "bg-warning" : "bg-muted-foreground/40"
+                  }`} />
+                  <div className="flex-1 min-w-0">
+                    <div className="text-sm font-medium truncate">{it.name}</div>
+                    <div className="text-xs text-muted-foreground truncate">
+                      {it.instance_name} · polling {it.poll_interval_sec}s
+                      {it.last_polled_at && <> · último: {new Date(it.last_polled_at).toLocaleTimeString("pt-BR")}</>}
+                    </div>
+                  </div>
+                  <Badge variant={it.status === "connected" ? "default" : it.status === "connecting" ? "secondary" : "outline"}>
+                    {it.status}
+                  </Badge>
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader><CardTitle>Atividade recente</CardTitle></CardHeader>
