@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
-import { Plus, Trash2, Smartphone, QrCode, RefreshCw, LogOut, Loader2 } from "lucide-react";
+import { Plus, Trash2, Smartphone, QrCode, RefreshCw, LogOut, Loader2, Plug, CheckCircle2, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
 
