@@ -1,0 +1,102 @@
+// Authenticated proxy: UI -> Evolution API.
+// Hides instance API key from the browser; enforces org membership.
+// Actions: connect (returns QR), state, logout, restart.
+import { corsHeaders, jsonResponse } from "../_shared/cors.ts";
+import { serviceClient, logEvent } from "../_shared/logger.ts";
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+  if (req.method !== "POST") return jsonResponse({ error: "method_not_allowed" }, 405);
+
+  const authHeader = req.headers.get("Authorization");
+  if (!authHeader) return jsonResponse({ error: "unauthorized" }, 401);
+
+  // Validate the user via their JWT
+  const userClient = createClient(
+    Deno.env.get("SUPABASE_URL")!,
+    Deno.env.get("SUPABASE_ANON_KEY")!,
+    { global: { headers: { Authorization: authHeader } } }
+  );
+  const { data: userRes, error: userErr } = await userClient.auth.getUser();
+  if (userErr || !userRes.user) return jsonResponse({ error: "unauthorized" }, 401);
+
+  let body: { instance_id?: string; action?: string };
+  try { body = await req.json(); } catch { return jsonResponse({ error: "invalid_json" }, 400); }
+  const { instance_id, action } = body;
+  if (!instance_id || !action) return jsonResponse({ error: "missing_fields" }, 400);
+
+  const admin = serviceClient();
+
+  // Load instance + verify user is member of its org
+  const { data: instance, error: instErr } = await admin
+    .from("evolution_instances")
+    .select("id, organization_id, instance_name, base_url, api_key")
+    .eq("id", instance_id)
+    .maybeSingle();
+
+  if (instErr || !instance) return jsonResponse({ error: "not_found" }, 404);
+
+  const { data: isMember } = await admin.rpc("is_org_member", {
+    _user_id: userRes.user.id,
+    _org_id: instance.organization_id,
+  });
+  if (!isMember) return jsonResponse({ error: "forbidden" }, 403);
+
+  const baseUrl = instance.base_url.replace(/\/+$/, "");
+  const headers = { apikey: instance.api_key, "Content-Type": "application/json" };
+
+  try {
+    if (action === "connect") {
+      const r = await fetch(`${baseUrl}/instance/connect/${encodeURIComponent(instance.instance_name)}`, { headers });
+      const data = await r.json().catch(() => ({}));
+      const qr = data?.base64 ?? data?.qrcode?.base64 ?? data?.code ?? null;
+      if (qr) {
+        await admin.from("evolution_instances")
+          .update({ qr_code: qr, qr_updated_at: new Date().toISOString(), status: "connecting" })
+          .eq("id", instance.id);
+      }
+      return jsonResponse({ ok: true, qr, raw: data });
+    }
+
+    if (action === "state") {
+      const r = await fetch(`${baseUrl}/instance/connectionState/${encodeURIComponent(instance.instance_name)}`, { headers });
+      const data = await r.json().catch(() => ({}));
+      const state: string = data?.instance?.state ?? data?.state ?? "unknown";
+      const mapped = state === "open" ? "connected" : state === "connecting" ? "connecting" : "disconnected";
+      const patch: Record<string, unknown> = { status: mapped, last_seen_at: new Date().toISOString() };
+      if (mapped === "connected") { patch.qr_code = null; patch.qr_updated_at = null; }
+      await admin.from("evolution_instances").update(patch).eq("id", instance.id);
+      return jsonResponse({ ok: true, state: mapped, raw: data });
+    }
+
+    if (action === "logout") {
+      const r = await fetch(`${baseUrl}/instance/logout/${encodeURIComponent(instance.instance_name)}`, {
+        method: "DELETE", headers,
+      });
+      await admin.from("evolution_instances")
+        .update({ status: "disconnected", qr_code: null, qr_updated_at: null })
+        .eq("id", instance.id);
+      return jsonResponse({ ok: true, status: r.status });
+    }
+
+    if (action === "restart") {
+      const r = await fetch(`${baseUrl}/instance/restart/${encodeURIComponent(instance.instance_name)}`, {
+        method: "POST", headers,
+      });
+      return jsonResponse({ ok: true, status: r.status });
+    }
+
+    return jsonResponse({ error: "unknown_action" }, 400);
+  } catch (e) {
+    await logEvent(admin, {
+      organization_id: instance.organization_id,
+      level: "error",
+      source: "evolution-proxy",
+      action,
+      message: (e as Error).message,
+      metadata: { instance_id },
+    });
+    return jsonResponse({ error: "upstream_failed", detail: (e as Error).message }, 502);
+  }
+});

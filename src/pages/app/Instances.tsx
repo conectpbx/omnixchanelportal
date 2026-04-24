@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useActiveOrg } from "@/hooks/useActiveOrg";
 import { Button } from "@/components/ui/button";
@@ -7,36 +7,70 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
-import { Plus, Copy, Trash2, Webhook } from "lucide-react";
+import { Plus, Trash2, Smartphone, QrCode, RefreshCw, LogOut, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
-
-const SUPABASE_URL = "https://nskpveerajjeyafcxobq.supabase.co";
 
 const schema = z.object({
   name: z.string().trim().min(2).max(80),
   instance_name: z.string().trim().min(2).max(80).regex(/^[a-zA-Z0-9_-]+$/, "Apenas letras, números, _ e -"),
   base_url: z.string().trim().url(),
   api_key: z.string().trim().min(8).max(500),
+  poll_interval_sec: z.coerce.number().int().min(10).max(300),
 });
+
+type Instance = {
+  id: string;
+  name: string;
+  instance_name: string;
+  base_url: string;
+  status: string;
+  poll_interval_sec: number;
+  last_polled_at: string | null;
+  qr_code: string | null;
+};
+
+function statusVariant(s: string): "default" | "secondary" | "destructive" | "outline" {
+  if (s === "connected") return "default";
+  if (s === "connecting") return "secondary";
+  return "outline";
+}
 
 export default function Instances() {
   const { organizationId } = useActiveOrg();
-  const [items, setItems] = useState<any[]>([]);
+  const [items, setItems] = useState<Instance[]>([]);
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+
+  const [qrOpen, setQrOpen] = useState(false);
+  const [qrInstance, setQrInstance] = useState<Instance | null>(null);
+  const [qrLoading, setQrLoading] = useState(false);
+  const [qrCode, setQrCode] = useState<string | null>(null);
+  const [qrState, setQrState] = useState<string>("disconnected");
+  const pollRef = useRef<number | null>(null);
 
   const load = async () => {
     if (!organizationId) return;
     setLoading(true);
     const { data } = await supabase.from("evolution_instances")
-      .select("*").eq("organization_id", organizationId).order("created_at", { ascending: false });
-    setItems(data ?? []);
+      .select("id, name, instance_name, base_url, status, poll_interval_sec, last_polled_at, qr_code")
+      .eq("organization_id", organizationId).order("created_at", { ascending: false });
+    setItems((data as Instance[]) ?? []);
     setLoading(false);
   };
 
   useEffect(() => { load(); }, [organizationId]);
+
+  // Realtime status updates
+  useEffect(() => {
+    if (!organizationId) return;
+    const ch = supabase.channel(`inst:${organizationId}`)
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "evolution_instances", filter: `organization_id=eq.${organizationId}` },
+        (p) => setItems((prev) => prev.map((it) => it.id === (p.new as any).id ? { ...it, ...(p.new as any) } : it)))
+      .subscribe();
+    return () => { supabase.removeChannel(ch); };
+  }, [organizationId]);
 
   const onCreate = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -44,15 +78,18 @@ export default function Instances() {
     const parsed = schema.safeParse({
       name: fd.get("name"), instance_name: fd.get("instance_name"),
       base_url: fd.get("base_url"), api_key: fd.get("api_key"),
+      poll_interval_sec: fd.get("poll_interval_sec"),
     });
     if (!parsed.success) return toast.error(parsed.error.errors[0].message);
     setSubmitting(true);
+    const d = parsed.data;
     const { error } = await supabase.from("evolution_instances").insert([{
       organization_id: organizationId!,
-      name: parsed.data.name,
-      instance_name: parsed.data.instance_name,
-      base_url: parsed.data.base_url,
-      api_key: parsed.data.api_key,
+      name: d.name,
+      instance_name: d.instance_name,
+      base_url: d.base_url,
+      api_key: d.api_key,
+      poll_interval_sec: d.poll_interval_sec,
     }]);
     setSubmitting(false);
     if (error) return toast.error(error.message);
@@ -69,10 +106,67 @@ export default function Instances() {
     load();
   };
 
-  const copyWebhook = (token: string) => {
-    const url = `${SUPABASE_URL}/functions/v1/evolution-webhook?token=${token}`;
-    navigator.clipboard.writeText(url);
-    toast.success("Webhook copiado");
+  const callProxy = async (instance_id: string, action: "connect" | "state" | "logout" | "restart") => {
+    const { data, error } = await supabase.functions.invoke("evolution-proxy", {
+      body: { instance_id, action },
+    });
+    if (error) throw new Error(error.message);
+    if ((data as any)?.error) throw new Error((data as any).error);
+    return data as any;
+  };
+
+  const stopPoll = () => {
+    if (pollRef.current) { window.clearInterval(pollRef.current); pollRef.current = null; }
+  };
+
+  const openQr = async (inst: Instance) => {
+    setQrInstance(inst);
+    setQrOpen(true);
+    setQrCode(null);
+    setQrState(inst.status);
+    setQrLoading(true);
+    try {
+      const r = await callProxy(inst.id, "connect");
+      setQrCode(r.qr ?? null);
+    } catch (e) { toast.error((e as Error).message); }
+    setQrLoading(false);
+
+    stopPoll();
+    pollRef.current = window.setInterval(async () => {
+      try {
+        const s = await callProxy(inst.id, "state");
+        setQrState(s.state);
+        if (s.state === "connected") {
+          stopPoll();
+          toast.success("WhatsApp conectado!");
+          setTimeout(() => setQrOpen(false), 1200);
+          load();
+        } else if (!qrCode) {
+          // refresh QR if it expired
+          const r = await callProxy(inst.id, "connect");
+          if (r.qr) setQrCode(r.qr);
+        }
+      } catch { /* keep polling */ }
+    }, 3000);
+  };
+
+  useEffect(() => () => stopPoll(), []);
+
+  const refreshState = async (inst: Instance) => {
+    try {
+      const s = await callProxy(inst.id, "state");
+      toast.success(`Estado: ${s.state}`);
+      load();
+    } catch (e) { toast.error((e as Error).message); }
+  };
+
+  const logout = async (inst: Instance) => {
+    if (!confirm("Desconectar esta sessão WhatsApp?")) return;
+    try {
+      await callProxy(inst.id, "logout");
+      toast.success("Sessão encerrada");
+      load();
+    } catch (e) { toast.error((e as Error).message); }
   };
 
   return (
@@ -80,7 +174,7 @@ export default function Instances() {
       <div className="flex items-end justify-between flex-wrap gap-3">
         <div>
           <h1 className="text-2xl md:text-3xl font-bold tracking-tight">Instâncias Evolution</h1>
-          <p className="text-muted-foreground mt-1">Gerencie suas conexões com a Evolution API.</p>
+          <p className="text-muted-foreground mt-1">Conecte seu WhatsApp via QR Code. As mensagens são sincronizadas automaticamente a cada poucos segundos.</p>
         </div>
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogTrigger asChild>
@@ -93,6 +187,7 @@ export default function Instances() {
               <div><Label>Instance name (Evolution)</Label><Input name="instance_name" required maxLength={80} /></div>
               <div><Label>Base URL</Label><Input name="base_url" type="url" placeholder="https://evolution.seudominio.com" required /></div>
               <div><Label>API Key</Label><Input name="api_key" type="password" required /></div>
+              <div><Label>Intervalo de polling (segundos)</Label><Input name="poll_interval_sec" type="number" min={10} max={300} defaultValue={30} required /></div>
               <DialogFooter>
                 <Button type="submit" disabled={submitting}>{submitting ? "Salvando..." : "Criar"}</Button>
               </DialogFooter>
@@ -105,7 +200,7 @@ export default function Instances() {
         <p className="text-muted-foreground text-sm">Carregando...</p>
       ) : items.length === 0 ? (
         <Card><CardContent className="py-12 text-center">
-          <Webhook className="h-10 w-10 mx-auto text-muted-foreground mb-3" />
+          <Smartphone className="h-10 w-10 mx-auto text-muted-foreground mb-3" />
           <p className="text-muted-foreground">Nenhuma instância configurada ainda.</p>
         </CardContent></Card>
       ) : (
@@ -117,17 +212,23 @@ export default function Instances() {
                   <CardTitle className="text-base">{it.name}</CardTitle>
                   <p className="text-xs text-muted-foreground mt-1">{it.instance_name} · {it.base_url}</p>
                 </div>
-                <Badge variant={it.status === "connected" ? "default" : "secondary"}>{it.status}</Badge>
+                <Badge variant={statusVariant(it.status)}>{it.status}</Badge>
               </CardHeader>
               <CardContent className="space-y-3">
-                <div>
-                  <Label className="text-xs">Webhook URL (cole na Evolution)</Label>
-                  <div className="flex gap-2 mt-1">
-                    <Input readOnly value={`${SUPABASE_URL}/functions/v1/evolution-webhook?token=${it.webhook_token}`} className="font-mono text-xs" />
-                    <Button size="icon" variant="outline" onClick={() => copyWebhook(it.webhook_token)}><Copy className="h-4 w-4" /></Button>
-                  </div>
+                <div className="text-xs text-muted-foreground">
+                  Polling a cada {it.poll_interval_sec}s
+                  {it.last_polled_at && <> · último: {new Date(it.last_polled_at).toLocaleTimeString("pt-BR")}</>}
                 </div>
-                <div className="flex justify-end">
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" onClick={() => openQr(it)}>
+                    <QrCode className="h-4 w-4 mr-1" /> Conectar (QR)
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => refreshState(it)}>
+                    <RefreshCw className="h-4 w-4 mr-1" /> Atualizar status
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => logout(it)}>
+                    <LogOut className="h-4 w-4 mr-1" /> Desconectar
+                  </Button>
                   <Button size="sm" variant="ghost" onClick={() => remove(it.id)}>
                     <Trash2 className="h-4 w-4 mr-1" /> Remover
                   </Button>
@@ -137,6 +238,40 @@ export default function Instances() {
           ))}
         </div>
       )}
+
+      <Dialog open={qrOpen} onOpenChange={(o) => { setQrOpen(o); if (!o) stopPoll(); }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Conectar WhatsApp — {qrInstance?.name}</DialogTitle>
+          </DialogHeader>
+          <div className="flex flex-col items-center gap-3 py-2">
+            {qrLoading ? (
+              <div className="h-64 w-64 grid place-items-center"><Loader2 className="h-8 w-8 animate-spin text-muted-foreground" /></div>
+            ) : qrState === "connected" ? (
+              <div className="h-64 w-64 grid place-items-center text-center">
+                <div>
+                  <div className="text-3xl mb-2">✅</div>
+                  <p className="font-medium">Conectado!</p>
+                </div>
+              </div>
+            ) : qrCode ? (
+              <img
+                src={qrCode.startsWith("data:") ? qrCode : `data:image/png;base64,${qrCode}`}
+                alt="QR Code WhatsApp"
+                className="h-64 w-64 rounded border"
+              />
+            ) : (
+              <div className="h-64 w-64 grid place-items-center text-sm text-muted-foreground text-center px-4">
+                QR não recebido. Verifique a URL e a API Key da Evolution.
+              </div>
+            )}
+            <div className="text-xs text-muted-foreground text-center">
+              Abra o WhatsApp → Aparelhos conectados → Conectar aparelho.<br />
+              Estado atual: <span className="font-medium">{qrState}</span>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
