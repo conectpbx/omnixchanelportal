@@ -82,9 +82,14 @@ export default function Instances() {
     });
     if (!parsed.success) return toast.error(parsed.error.errors[0].message);
     setSubmitting(true);
+    const d = parsed.data;
     const { error } = await supabase.from("evolution_instances").insert([{
       organization_id: organizationId!,
-      ...parsed.data,
+      name: d.name,
+      instance_name: d.instance_name,
+      base_url: d.base_url,
+      api_key: d.api_key,
+      poll_interval_sec: d.poll_interval_sec,
     }]);
     setSubmitting(false);
     if (error) return toast.error(error.message);
