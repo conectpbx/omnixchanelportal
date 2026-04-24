@@ -134,9 +134,14 @@ export type Database = {
           created_at: string
           id: string
           instance_name: string
+          last_message_timestamp: string | null
+          last_polled_at: string | null
           last_seen_at: string | null
           name: string
           organization_id: string
+          poll_interval_sec: number
+          qr_code: string | null
+          qr_updated_at: string | null
           status: Database["public"]["Enums"]["instance_status"]
           updated_at: string
           webhook_token: string
@@ -147,9 +152,14 @@ export type Database = {
           created_at?: string
           id?: string
           instance_name: string
+          last_message_timestamp?: string | null
+          last_polled_at?: string | null
           last_seen_at?: string | null
           name: string
           organization_id: string
+          poll_interval_sec?: number
+          qr_code?: string | null
+          qr_updated_at?: string | null
           status?: Database["public"]["Enums"]["instance_status"]
           updated_at?: string
           webhook_token?: string
@@ -160,9 +170,14 @@ export type Database = {
           created_at?: string
           id?: string
           instance_name?: string
+          last_message_timestamp?: string | null
+          last_polled_at?: string | null
           last_seen_at?: string | null
           name?: string
           organization_id?: string
+          poll_interval_sec?: number
+          qr_code?: string | null
+          qr_updated_at?: string | null
           status?: Database["public"]["Enums"]["instance_status"]
           updated_at?: string
           webhook_token?: string
