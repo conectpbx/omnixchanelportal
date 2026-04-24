@@ -244,6 +244,10 @@ export default function Instances() {
                   {it.last_polled_at && <> · último: {new Date(it.last_polled_at).toLocaleTimeString("pt-BR")}</>}
                 </div>
                 <div className="flex flex-wrap gap-2">
+                  <Button size="sm" variant="secondary" onClick={() => testConnection(it)} disabled={testing[it.id]}>
+                    {testing[it.id] ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Plug className="h-4 w-4 mr-1" />}
+                    Testar conexão
+                  </Button>
                   <Button size="sm" onClick={() => openQr(it)}>
                     <QrCode className="h-4 w-4 mr-1" /> Conectar (QR)
                   </Button>
@@ -257,6 +261,21 @@ export default function Instances() {
                     <Trash2 className="h-4 w-4 mr-1" /> Remover
                   </Button>
                 </div>
+                {testResult[it.id] && (
+                  <div className={`rounded-md border p-3 text-xs ${testResult[it.id].ok ? "border-success/40 bg-success/5" : "border-destructive/40 bg-destructive/5"}`}>
+                    <div className="flex items-center gap-2 font-medium">
+                      {testResult[it.id].ok
+                        ? <><CheckCircle2 className="h-4 w-4 text-success" /> Conexão OK · estado: {testResult[it.id].state}</>
+                        : <><XCircle className="h-4 w-4 text-destructive" /> Falha ao conectar</>}
+                      <span className="ml-auto text-muted-foreground font-normal">{testResult[it.id].at}</span>
+                    </div>
+                    {testResult[it.id].detail && (
+                      <pre className="mt-2 max-h-32 overflow-auto whitespace-pre-wrap break-all text-[11px] text-muted-foreground">
+{testResult[it.id].detail}
+                      </pre>
+                    )}
+                  </div>
+                )}
               </CardContent>
             </Card>
           ))}
