@@ -60,6 +60,41 @@ export default function Dashboard() {
       </div>
 
       <Card>
+        <CardHeader className="flex flex-row items-center justify-between">
+          <CardTitle className="flex items-center gap-2"><Smartphone className="h-4 w-4" /> Instâncias Evolution</CardTitle>
+          <Link to="/app/instances" className="text-xs text-primary hover:underline">Gerenciar →</Link>
+        </CardHeader>
+        <CardContent>
+          {loading ? (
+            <div className="space-y-2">{Array.from({ length: 2 }).map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}</div>
+          ) : instances.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Nenhuma instância configurada. <Link to="/app/instances" className="text-primary hover:underline">Adicionar a primeira</Link>.</p>
+          ) : (
+            <ul className="divide-y">
+              {instances.map((it) => (
+                <li key={it.id} className="py-3 flex items-center gap-3">
+                  <span className={`h-2.5 w-2.5 rounded-full ${
+                    it.status === "connected" ? "bg-success" :
+                    it.status === "connecting" ? "bg-warning" : "bg-muted-foreground/40"
+                  }`} />
+                  <div className="flex-1 min-w-0">
+                    <div className="text-sm font-medium truncate">{it.name}</div>
+                    <div className="text-xs text-muted-foreground truncate">
+                      {it.instance_name} · polling {it.poll_interval_sec}s
+                      {it.last_polled_at && <> · último: {new Date(it.last_polled_at).toLocaleTimeString("pt-BR")}</>}
+                    </div>
+                  </div>
+                  <Badge variant={it.status === "connected" ? "default" : it.status === "connecting" ? "secondary" : "outline"}>
+                    {it.status}
+                  </Badge>
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
         <CardHeader><CardTitle>Atividade recente</CardTitle></CardHeader>
         <CardContent>
           {loading ? (
