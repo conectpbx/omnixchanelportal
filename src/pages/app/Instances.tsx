@@ -50,6 +50,9 @@ export default function Instances() {
   const [qrState, setQrState] = useState<string>("disconnected");
   const pollRef = useRef<number | null>(null);
 
+  const [testing, setTesting] = useState<Record<string, boolean>>({});
+  const [testResult, setTestResult] = useState<Record<string, { ok: boolean; state?: string; detail?: string; at: string }>>({});
+
   const load = async () => {
     if (!organizationId) return;
     setLoading(true);
