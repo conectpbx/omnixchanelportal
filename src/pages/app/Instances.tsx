@@ -172,6 +172,27 @@ export default function Instances() {
     } catch (e) { toast.error((e as Error).message); }
   };
 
+  const testConnection = async (inst: Instance) => {
+    setTesting((p) => ({ ...p, [inst.id]: true }));
+    try {
+      const s = await callProxy(inst.id, "state");
+      setTestResult((p) => ({
+        ...p,
+        [inst.id]: { ok: true, state: s.state, detail: JSON.stringify(s.raw ?? {}, null, 2), at: new Date().toLocaleTimeString("pt-BR") },
+      }));
+      toast.success(`Conexão OK · estado: ${s.state}`);
+      load();
+    } catch (e) {
+      setTestResult((p) => ({
+        ...p,
+        [inst.id]: { ok: false, detail: (e as Error).message, at: new Date().toLocaleTimeString("pt-BR") },
+      }));
+      toast.error(`Falha: ${(e as Error).message}`);
+    } finally {
+      setTesting((p) => ({ ...p, [inst.id]: false }));
+    }
+  };
+
   return (
     <div className="space-y-6 animate-fade-up">
       <div className="flex items-end justify-between flex-wrap gap-3">
