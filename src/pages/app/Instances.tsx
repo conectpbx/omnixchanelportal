@@ -421,6 +421,79 @@ export default function Instances() {
           </div>
         </DialogContent>
       </Dialog>
+
+      <Dialog open={syncOpen} onOpenChange={setSyncOpen}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Sincronizar instâncias do servidor Evolution</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <p className="text-sm text-muted-foreground">
+              Lista as instâncias que já existem no seu servidor Evolution e importa as que ainda não estão registradas aqui — sem precisar criar uma nova.
+            </p>
+            <div className="grid sm:grid-cols-2 gap-3">
+              <div>
+                <Label>Base URL</Label>
+                <Input value={syncBaseUrl} onChange={(e) => setSyncBaseUrl(e.target.value)} placeholder="https://evolution.seudominio.com" />
+              </div>
+              <div>
+                <Label>API Key</Label>
+                <Input type="password" value={syncApiKey} onChange={(e) => setSyncApiKey(e.target.value)} placeholder="Cole a apikey global ou da instância" />
+              </div>
+              <div>
+                <Label>Intervalo de polling (segundos)</Label>
+                <Input type="number" min={10} max={300} value={syncPollSec} onChange={(e) => setSyncPollSec(Number(e.target.value) || 30)} />
+              </div>
+              <div className="flex items-end">
+                <Button variant="secondary" onClick={fetchServerInstances} disabled={syncLoading} className="w-full">
+                  {syncLoading ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <RefreshCw className="h-4 w-4 mr-1" />}
+                  Listar instâncias
+                </Button>
+              </div>
+            </div>
+
+            <div className="border rounded-md max-h-72 overflow-auto">
+              {serverItems.length === 0 ? (
+                <p className="text-sm text-muted-foreground p-4 text-center">
+                  {syncLoading ? "Carregando..." : "Nenhuma instância listada. Informe as credenciais e clique em Listar."}
+                </p>
+              ) : (
+                <ul className="divide-y">
+                  {serverItems.map((s) => {
+                    const exists = items.some((i) => i.instance_name === s.instance_name);
+                    return (
+                      <li key={s.instance_name} className="flex items-center gap-3 p-3">
+                        <input
+                          type="checkbox"
+                          disabled={exists}
+                          checked={!!selected[s.instance_name]}
+                          onChange={(e) => setSelected((p) => ({ ...p, [s.instance_name]: e.target.checked }))}
+                        />
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-medium truncate">{s.instance_name}</p>
+                          <p className="text-xs text-muted-foreground truncate">
+                            {s.profile_name || s.owner || "—"} · estado: {s.status}
+                          </p>
+                        </div>
+                        {exists
+                          ? <Badge variant="secondary">já importada</Badge>
+                          : <Badge variant="outline">nova</Badge>}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setSyncOpen(false)}>Cancelar</Button>
+            <Button onClick={importSelected} disabled={importing || serverItems.length === 0}>
+              {importing ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <DownloadCloud className="h-4 w-4 mr-1" />}
+              Importar selecionadas
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
