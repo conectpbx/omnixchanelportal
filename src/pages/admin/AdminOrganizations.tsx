@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
-import { Plus, UserPlus, ShieldOff } from "lucide-react";
+import { Plus, UserPlus, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 
 export default function AdminOrganizations() {
@@ -19,6 +19,8 @@ export default function AdminOrganizations() {
   const [memberOpen, setMemberOpen] = useState<string | null>(null);
   const [members, setMembers] = useState<Record<string, any[]>>({});
   const [memberRole, setMemberRole] = useState("agent");
+  const [adminEmail, setAdminEmail] = useState("");
+  const [promoting, setPromoting] = useState(false);
 
   const load = async () => {
     setLoading(true);
@@ -73,15 +75,17 @@ export default function AdminOrganizations() {
     loadMembers(orgId);
   };
 
-  if (!isSuperAdmin) {
-    return (
-      <div className="max-w-md mx-auto mt-20 text-center">
-        <ShieldOff className="h-10 w-10 mx-auto text-muted-foreground mb-3" />
-        <h2 className="text-xl font-semibold">Acesso restrito</h2>
-        <p className="text-muted-foreground mt-1 text-sm">Apenas super administradores da plataforma podem acessar esta página.</p>
-      </div>
-    );
-  }
+  const promoteSuperAdmin = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const email = adminEmail.trim().toLowerCase();
+    if (!email) return toast.error("Informe o e-mail do usuário");
+    setPromoting(true);
+    const { error } = await supabase.functions.invoke("promote-super-admin", { body: { email } });
+    setPromoting(false);
+    if (error) return toast.error(error.message);
+    toast.success("Usuário promovido a super admin");
+    setAdminEmail("");
+  };
 
   return (
     <div className="space-y-6 animate-fade-up">
@@ -114,6 +118,23 @@ export default function AdminOrganizations() {
           </DialogContent>
         </Dialog>
       </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base flex items-center gap-2">
+            <ShieldCheck className="h-4 w-4 text-primary" /> Super administradores
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={promoteSuperAdmin} className="flex flex-col sm:flex-row gap-2 sm:items-end">
+            <div className="flex-1">
+              <Label htmlFor="super-admin-email">E-mail do usuário cadastrado</Label>
+              <Input id="super-admin-email" value={adminEmail} onChange={(e) => setAdminEmail(e.target.value)} type="email" placeholder="usuario@empresa.com" />
+            </div>
+            <Button type="submit" disabled={promoting}>{promoting ? "Promovendo..." : "Promover"}</Button>
+          </form>
+        </CardContent>
+      </Card>
 
       {loading ? <p className="text-sm text-muted-foreground">Carregando...</p>
         : orgs.length === 0 ? <p className="text-sm text-muted-foreground">Nenhuma organização ainda.</p>
