@@ -5,6 +5,7 @@ WORKDIR /app
 
 # Install dependencies with clean, reproducible install
 COPY package.json package-lock.json ./
+COPY .env .env
 RUN npm install --no-audit --no-fund
 
 # Build application
