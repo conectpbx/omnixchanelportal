@@ -301,24 +301,29 @@ export default function Instances() {
           <h1 className="text-2xl md:text-3xl font-bold tracking-tight">Instâncias Evolution</h1>
           <p className="text-muted-foreground mt-1">Conecte seu WhatsApp via QR Code. As mensagens são sincronizadas automaticamente a cada poucos segundos.</p>
         </div>
-        <Dialog open={open} onOpenChange={setOpen}>
-          <DialogTrigger asChild>
-            <Button><Plus className="mr-2 h-4 w-4" /> Nova instância</Button>
-          </DialogTrigger>
-          <DialogContent>
-            <DialogHeader><DialogTitle>Nova instância Evolution</DialogTitle></DialogHeader>
-            <form onSubmit={onCreate} className="space-y-4">
-              <div><Label>Nome amigável</Label><Input name="name" required maxLength={80} /></div>
-              <div><Label>Instance name (Evolution)</Label><Input name="instance_name" required maxLength={80} /></div>
-              <div><Label>Base URL</Label><Input name="base_url" type="url" placeholder="https://evolution.seudominio.com" required /></div>
-              <div><Label>API Key</Label><Input name="api_key" type="password" required /></div>
-              <div><Label>Intervalo de polling (segundos)</Label><Input name="poll_interval_sec" type="number" min={10} max={300} defaultValue={30} required /></div>
-              <DialogFooter>
-                <Button type="submit" disabled={submitting}>{submitting ? "Salvando..." : "Criar"}</Button>
-              </DialogFooter>
-            </form>
-          </DialogContent>
-        </Dialog>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={openSync}>
+            <DownloadCloud className="mr-2 h-4 w-4" /> Sincronizar do servidor
+          </Button>
+          <Dialog open={open} onOpenChange={setOpen}>
+            <DialogTrigger asChild>
+              <Button><Plus className="mr-2 h-4 w-4" /> Nova instância</Button>
+            </DialogTrigger>
+            <DialogContent>
+              <DialogHeader><DialogTitle>Nova instância Evolution</DialogTitle></DialogHeader>
+              <form onSubmit={onCreate} className="space-y-4">
+                <div><Label>Nome amigável</Label><Input name="name" required maxLength={80} /></div>
+                <div><Label>Instance name (Evolution)</Label><Input name="instance_name" required maxLength={80} /></div>
+                <div><Label>Base URL</Label><Input name="base_url" type="url" placeholder="https://evolution.seudominio.com" required /></div>
+                <div><Label>API Key</Label><Input name="api_key" type="password" required /></div>
+                <div><Label>Intervalo de polling (segundos)</Label><Input name="poll_interval_sec" type="number" min={10} max={300} defaultValue={30} required /></div>
+                <DialogFooter>
+                  <Button type="submit" disabled={submitting}>{submitting ? "Salvando..." : "Criar"}</Button>
+                </DialogFooter>
+              </form>
+            </DialogContent>
+          </Dialog>
+        </div>
       </div>
 
       {loading ? (
