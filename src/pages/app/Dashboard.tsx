@@ -44,6 +44,36 @@ export default function Dashboard() {
     })();
   }, [organizationId]);
 
+  const fetchEvolutionInstances = async () => {
+    if (instances.length === 0) {
+      setEvoError("Cadastre ao menos uma instância em /app/instances para usar as credenciais da Evolution.");
+      return;
+    }
+    setEvoLoading(true);
+    setEvoError(null);
+    try {
+      const { data, error } = await supabase.functions.invoke("evolution-proxy", {
+        body: { instance_id: instances[0].id, action: "fetchInstances" },
+      });
+      if (error) throw error;
+      if (!data?.ok) throw new Error(data?.error ?? "Falha ao consultar Evolution");
+      setEvoInstances(data.items ?? []);
+    } catch (e: any) {
+      setEvoError(e?.message ?? "Erro ao buscar instâncias");
+      toast.error("Falha ao consultar Evolution API");
+    } finally {
+      setEvoLoading(false);
+    }
+  };
+
+  // Auto-load once we have at least one configured instance
+  useEffect(() => {
+    if (instances.length > 0 && evoInstances === null && !evoLoading) {
+      fetchEvolutionInstances();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [instances.length]);
+
   if (!organizationId) {
     return <EmptyOrg />;
   }
