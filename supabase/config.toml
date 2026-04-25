@@ -1,13 +1,1 @@
-project_id = "nskpveerajjeyafcxobq"
-
-[functions.zoho-oauth-callback]
-verify_jwt = false
-
-[functions.queue-worker]
-verify_jwt = false
-
-[functions.evolution-poll]
-verify_jwt = false
-
-[functions.evolution-proxy]
-verify_jwt = true
+project_id = "kyoizuvgbqqazuaqovqf"
