@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
-import { Plus, Trash2, Smartphone, QrCode, RefreshCw, LogOut, Loader2, Plug, CheckCircle2, XCircle } from "lucide-react";
+import { Plus, Trash2, Smartphone, QrCode, RefreshCw, LogOut, Loader2, Plug, CheckCircle2, XCircle, DownloadCloud } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
 
@@ -52,6 +52,16 @@ export default function Instances() {
 
   const [testing, setTesting] = useState<Record<string, boolean>>({});
   const [testResult, setTestResult] = useState<Record<string, { ok: boolean; state?: string; detail?: string; at: string }>>({});
+
+  // Import / sync existing instances from an Evolution server
+  const [syncOpen, setSyncOpen] = useState(false);
+  const [syncLoading, setSyncLoading] = useState(false);
+  const [serverItems, setServerItems] = useState<Array<{ instance_name: string; status: string; owner?: string | null; profile_name?: string | null }>>([]);
+  const [syncBaseUrl, setSyncBaseUrl] = useState("");
+  const [syncApiKey, setSyncApiKey] = useState("");
+  const [syncPollSec, setSyncPollSec] = useState(30);
+  const [selected, setSelected] = useState<Record<string, boolean>>({});
+  const [importing, setImporting] = useState(false);
 
   const load = async () => {
     if (!organizationId) return;
@@ -193,6 +203,97 @@ export default function Instances() {
     }
   };
 
+  const openSync = async () => {
+    setSyncOpen(true);
+    setServerItems([]);
+    setSelected({});
+    // Pre-fill with credentials of an existing instance (api_key not exposed; user re-enters)
+    const existing = items[0];
+    if (existing) setSyncBaseUrl(existing.base_url);
+    // Try auto-fetch using an existing instance via authenticated proxy
+    if (existing) {
+      setSyncLoading(true);
+      try {
+        const { data, error } = await supabase.functions.invoke("evolution-proxy", {
+          body: { instance_id: existing.id, action: "fetchInstances" },
+        });
+        if (error) throw new Error(error.message);
+        if ((data as any)?.error) throw new Error((data as any).error);
+        setServerItems(((data as any).items ?? []) as any);
+      } catch (e) {
+        toast.message("Informe Base URL e API Key para listar instâncias do servidor.");
+      } finally {
+        setSyncLoading(false);
+      }
+    }
+  };
+
+  const fetchServerInstances = async () => {
+    if (!organizationId) return;
+    if (!syncBaseUrl || !syncApiKey) return toast.error("Informe Base URL e API Key");
+    setSyncLoading(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("evolution-proxy", {
+        body: {
+          action: "fetchInstancesAdHoc",
+          organization_id: organizationId,
+          base_url: syncBaseUrl,
+          api_key: syncApiKey,
+        },
+      });
+      if (error) throw new Error(error.message);
+      if ((data as any)?.error) throw new Error((data as any).error);
+      setServerItems(((data as any).items ?? []) as any);
+      const existing = new Set(items.map((i) => i.instance_name));
+      const preSel: Record<string, boolean> = {};
+      ((data as any).items ?? []).forEach((it: any) => { if (!existing.has(it.instance_name)) preSel[it.instance_name] = true; });
+      setSelected(preSel);
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setSyncLoading(false);
+    }
+  };
+
+  const importSelected = async () => {
+    if (!organizationId) return;
+    const existingByName = new Map(items.map((i) => [i.instance_name, i]));
+    const toImport = serverItems.filter((s) => selected[s.instance_name] && !existingByName.has(s.instance_name));
+    if (toImport.length === 0) return toast.message("Nada para importar");
+    // Need credentials. Reuse existing instance creds when present, otherwise require dialog inputs.
+    const reuse = items[0];
+    const baseUrl = syncBaseUrl || reuse?.base_url;
+    if (!baseUrl) return toast.error("Base URL ausente");
+    if (!syncApiKey && !reuse) return toast.error("API Key ausente");
+
+    setImporting(true);
+    try {
+      // If reusing existing creds, we can't read api_key from client; require user to type it.
+      if (!syncApiKey) {
+        toast.error("Cole a API Key da Evolution para importar.");
+        setImporting(false);
+        return;
+      }
+      const rows = toImport.map((s) => ({
+        organization_id: organizationId,
+        name: s.profile_name || s.instance_name,
+        instance_name: s.instance_name,
+        base_url: baseUrl,
+        api_key: syncApiKey,
+        poll_interval_sec: syncPollSec,
+      }));
+      const { error } = await supabase.from("evolution_instances").insert(rows);
+      if (error) throw new Error(error.message);
+      toast.success(`${rows.length} instância(s) importada(s)`);
+      setSyncOpen(false);
+      load();
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setImporting(false);
+    }
+  };
+
   return (
     <div className="space-y-6 animate-fade-up">
       <div className="flex items-end justify-between flex-wrap gap-3">
@@ -200,24 +301,29 @@ export default function Instances() {
           <h1 className="text-2xl md:text-3xl font-bold tracking-tight">Instâncias Evolution</h1>
           <p className="text-muted-foreground mt-1">Conecte seu WhatsApp via QR Code. As mensagens são sincronizadas automaticamente a cada poucos segundos.</p>
         </div>
-        <Dialog open={open} onOpenChange={setOpen}>
-          <DialogTrigger asChild>
-            <Button><Plus className="mr-2 h-4 w-4" /> Nova instância</Button>
-          </DialogTrigger>
-          <DialogContent>
-            <DialogHeader><DialogTitle>Nova instância Evolution</DialogTitle></DialogHeader>
-            <form onSubmit={onCreate} className="space-y-4">
-              <div><Label>Nome amigável</Label><Input name="name" required maxLength={80} /></div>
-              <div><Label>Instance name (Evolution)</Label><Input name="instance_name" required maxLength={80} /></div>
-              <div><Label>Base URL</Label><Input name="base_url" type="url" placeholder="https://evolution.seudominio.com" required /></div>
-              <div><Label>API Key</Label><Input name="api_key" type="password" required /></div>
-              <div><Label>Intervalo de polling (segundos)</Label><Input name="poll_interval_sec" type="number" min={10} max={300} defaultValue={30} required /></div>
-              <DialogFooter>
-                <Button type="submit" disabled={submitting}>{submitting ? "Salvando..." : "Criar"}</Button>
-              </DialogFooter>
-            </form>
-          </DialogContent>
-        </Dialog>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={openSync}>
+            <DownloadCloud className="mr-2 h-4 w-4" /> Sincronizar do servidor
+          </Button>
+          <Dialog open={open} onOpenChange={setOpen}>
+            <DialogTrigger asChild>
+              <Button><Plus className="mr-2 h-4 w-4" /> Nova instância</Button>
+            </DialogTrigger>
+            <DialogContent>
+              <DialogHeader><DialogTitle>Nova instância Evolution</DialogTitle></DialogHeader>
+              <form onSubmit={onCreate} className="space-y-4">
+                <div><Label>Nome amigável</Label><Input name="name" required maxLength={80} /></div>
+                <div><Label>Instance name (Evolution)</Label><Input name="instance_name" required maxLength={80} /></div>
+                <div><Label>Base URL</Label><Input name="base_url" type="url" placeholder="https://evolution.seudominio.com" required /></div>
+                <div><Label>API Key</Label><Input name="api_key" type="password" required /></div>
+                <div><Label>Intervalo de polling (segundos)</Label><Input name="poll_interval_sec" type="number" min={10} max={300} defaultValue={30} required /></div>
+                <DialogFooter>
+                  <Button type="submit" disabled={submitting}>{submitting ? "Salvando..." : "Criar"}</Button>
+                </DialogFooter>
+              </form>
+            </DialogContent>
+          </Dialog>
+        </div>
       </div>
 
       {loading ? (
@@ -313,6 +419,79 @@ export default function Instances() {
               Estado atual: <span className="font-medium">{qrState}</span>
             </div>
           </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={syncOpen} onOpenChange={setSyncOpen}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Sincronizar instâncias do servidor Evolution</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <p className="text-sm text-muted-foreground">
+              Lista as instâncias que já existem no seu servidor Evolution e importa as que ainda não estão registradas aqui — sem precisar criar uma nova.
+            </p>
+            <div className="grid sm:grid-cols-2 gap-3">
+              <div>
+                <Label>Base URL</Label>
+                <Input value={syncBaseUrl} onChange={(e) => setSyncBaseUrl(e.target.value)} placeholder="https://evolution.seudominio.com" />
+              </div>
+              <div>
+                <Label>API Key</Label>
+                <Input type="password" value={syncApiKey} onChange={(e) => setSyncApiKey(e.target.value)} placeholder="Cole a apikey global ou da instância" />
+              </div>
+              <div>
+                <Label>Intervalo de polling (segundos)</Label>
+                <Input type="number" min={10} max={300} value={syncPollSec} onChange={(e) => setSyncPollSec(Number(e.target.value) || 30)} />
+              </div>
+              <div className="flex items-end">
+                <Button variant="secondary" onClick={fetchServerInstances} disabled={syncLoading} className="w-full">
+                  {syncLoading ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <RefreshCw className="h-4 w-4 mr-1" />}
+                  Listar instâncias
+                </Button>
+              </div>
+            </div>
+
+            <div className="border rounded-md max-h-72 overflow-auto">
+              {serverItems.length === 0 ? (
+                <p className="text-sm text-muted-foreground p-4 text-center">
+                  {syncLoading ? "Carregando..." : "Nenhuma instância listada. Informe as credenciais e clique em Listar."}
+                </p>
+              ) : (
+                <ul className="divide-y">
+                  {serverItems.map((s) => {
+                    const exists = items.some((i) => i.instance_name === s.instance_name);
+                    return (
+                      <li key={s.instance_name} className="flex items-center gap-3 p-3">
+                        <input
+                          type="checkbox"
+                          disabled={exists}
+                          checked={!!selected[s.instance_name]}
+                          onChange={(e) => setSelected((p) => ({ ...p, [s.instance_name]: e.target.checked }))}
+                        />
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-medium truncate">{s.instance_name}</p>
+                          <p className="text-xs text-muted-foreground truncate">
+                            {s.profile_name || s.owner || "—"} · estado: {s.status}
+                          </p>
+                        </div>
+                        {exists
+                          ? <Badge variant="secondary">já importada</Badge>
+                          : <Badge variant="outline">nova</Badge>}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setSyncOpen(false)}>Cancelar</Button>
+            <Button onClick={importSelected} disabled={importing || serverItems.length === 0}>
+              {importing ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <DownloadCloud className="h-4 w-4 mr-1" />}
+              Importar selecionadas
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>
