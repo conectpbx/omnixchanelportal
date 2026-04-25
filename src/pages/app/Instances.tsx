@@ -203,6 +203,97 @@ export default function Instances() {
     }
   };
 
+  const openSync = async () => {
+    setSyncOpen(true);
+    setServerItems([]);
+    setSelected({});
+    // Pre-fill with credentials of an existing instance (api_key not exposed; user re-enters)
+    const existing = items[0];
+    if (existing) setSyncBaseUrl(existing.base_url);
+    // Try auto-fetch using an existing instance via authenticated proxy
+    if (existing) {
+      setSyncLoading(true);
+      try {
+        const { data, error } = await supabase.functions.invoke("evolution-proxy", {
+          body: { instance_id: existing.id, action: "fetchInstances" },
+        });
+        if (error) throw new Error(error.message);
+        if ((data as any)?.error) throw new Error((data as any).error);
+        setServerItems(((data as any).items ?? []) as any);
+      } catch (e) {
+        toast.message("Informe Base URL e API Key para listar instâncias do servidor.");
+      } finally {
+        setSyncLoading(false);
+      }
+    }
+  };
+
+  const fetchServerInstances = async () => {
+    if (!organizationId) return;
+    if (!syncBaseUrl || !syncApiKey) return toast.error("Informe Base URL e API Key");
+    setSyncLoading(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("evolution-proxy", {
+        body: {
+          action: "fetchInstancesAdHoc",
+          organization_id: organizationId,
+          base_url: syncBaseUrl,
+          api_key: syncApiKey,
+        },
+      });
+      if (error) throw new Error(error.message);
+      if ((data as any)?.error) throw new Error((data as any).error);
+      setServerItems(((data as any).items ?? []) as any);
+      const existing = new Set(items.map((i) => i.instance_name));
+      const preSel: Record<string, boolean> = {};
+      ((data as any).items ?? []).forEach((it: any) => { if (!existing.has(it.instance_name)) preSel[it.instance_name] = true; });
+      setSelected(preSel);
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setSyncLoading(false);
+    }
+  };
+
+  const importSelected = async () => {
+    if (!organizationId) return;
+    const existingByName = new Map(items.map((i) => [i.instance_name, i]));
+    const toImport = serverItems.filter((s) => selected[s.instance_name] && !existingByName.has(s.instance_name));
+    if (toImport.length === 0) return toast.message("Nada para importar");
+    // Need credentials. Reuse existing instance creds when present, otherwise require dialog inputs.
+    const reuse = items[0];
+    const baseUrl = syncBaseUrl || reuse?.base_url;
+    if (!baseUrl) return toast.error("Base URL ausente");
+    if (!syncApiKey && !reuse) return toast.error("API Key ausente");
+
+    setImporting(true);
+    try {
+      // If reusing existing creds, we can't read api_key from client; require user to type it.
+      if (!syncApiKey) {
+        toast.error("Cole a API Key da Evolution para importar.");
+        setImporting(false);
+        return;
+      }
+      const rows = toImport.map((s) => ({
+        organization_id: organizationId,
+        name: s.profile_name || s.instance_name,
+        instance_name: s.instance_name,
+        base_url: baseUrl,
+        api_key: syncApiKey,
+        poll_interval_sec: syncPollSec,
+      }));
+      const { error } = await supabase.from("evolution_instances").insert(rows);
+      if (error) throw new Error(error.message);
+      toast.success(`${rows.length} instância(s) importada(s)`);
+      setSyncOpen(false);
+      load();
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setImporting(false);
+    }
+  };
+
   return (
     <div className="space-y-6 animate-fade-up">
       <div className="flex items-end justify-between flex-wrap gap-3">
