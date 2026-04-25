@@ -21,12 +21,45 @@ Deno.serve(async (req) => {
   const { data: userRes, error: userErr } = await userClient.auth.getUser();
   if (userErr || !userRes.user) return jsonResponse({ error: "unauthorized" }, 401);
 
-  let body: { instance_id?: string; action?: string };
+  let body: { instance_id?: string; action?: string; base_url?: string; api_key?: string; organization_id?: string };
   try { body = await req.json(); } catch { return jsonResponse({ error: "invalid_json" }, 400); }
   const { instance_id, action } = body;
-  if (!instance_id || !action) return jsonResponse({ error: "missing_fields" }, 400);
+  if (!action) return jsonResponse({ error: "missing_fields" }, 400);
 
   const admin = serviceClient();
+
+  // Ad-hoc credentials path: lets the UI list instances on a server before
+  // any instance is registered locally. Requires org membership.
+  if (action === "fetchInstancesAdHoc") {
+    const orgId = body.organization_id;
+    const baseUrlIn = (body.base_url || "").trim();
+    const apiKeyIn = (body.api_key || "").trim();
+    if (!orgId || !baseUrlIn || !apiKeyIn) return jsonResponse({ error: "missing_fields" }, 400);
+    const { data: isMember } = await admin.rpc("is_org_member", { _user_id: userRes.user.id, _org_id: orgId });
+    if (!isMember) return jsonResponse({ error: "forbidden" }, 403);
+
+    const baseUrl = baseUrlIn.replace(/\/+$/, "");
+    const headers = { apikey: apiKeyIn, "Content-Type": "application/json" };
+    try {
+      const r = await fetch(`${baseUrl}/instance/fetchInstances`, { headers });
+      const data = await r.json().catch(() => ([]));
+      const arr = Array.isArray(data) ? data : (Array.isArray(data?.instances) ? data.instances : []);
+      const items = arr.map((it: any) => {
+        const inst = it?.instance ?? it;
+        return {
+          instance_name: inst?.instanceName ?? inst?.name ?? null,
+          status: inst?.status ?? inst?.state ?? inst?.connectionStatus ?? "unknown",
+          owner: inst?.owner ?? inst?.ownerJid ?? null,
+          profile_name: inst?.profileName ?? inst?.profile_name ?? null,
+        };
+      }).filter((x: any) => x.instance_name);
+      return jsonResponse({ ok: true, items });
+    } catch (e) {
+      return jsonResponse({ error: "upstream_failed", detail: (e as Error).message }, 502);
+    }
+  }
+
+  if (!instance_id) return jsonResponse({ error: "missing_fields" }, 400);
 
   // Load instance + verify user is member of its org
   const { data: instance, error: instErr } = await admin
