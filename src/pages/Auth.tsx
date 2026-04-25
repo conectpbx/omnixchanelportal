@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
 import { useEffect } from "react";
@@ -13,6 +14,10 @@ import { useEffect } from "react";
 const credSchema = z.object({
   email: z.string().trim().email("E-mail inválido").max(255),
   password: z.string().min(8, "Mínimo 8 caracteres").max(128),
+});
+
+const signupSchema = credSchema.extend({
+  fullName: z.string().trim().min(2, "Informe seu nome").max(120),
 });
 
 export default function Auth() {
@@ -49,6 +54,32 @@ export default function Auth() {
     toast.success("Bem-vindo!");
   };
 
+  const onSignup = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const fd = new FormData(e.currentTarget);
+    const parsed = signupSchema.safeParse({
+      fullName: fd.get("fullName"),
+      email: fd.get("email"),
+      password: fd.get("password"),
+    });
+    if (!parsed.success) {
+      toast.error(parsed.error.errors[0].message);
+      return;
+    }
+    setLoading(true);
+    const { error } = await supabase.auth.signUp({
+      email: parsed.data.email,
+      password: parsed.data.password,
+      options: {
+        emailRedirectTo: `${window.location.origin}/app`,
+        data: { full_name: parsed.data.fullName },
+      },
+    });
+    setLoading(false);
+    if (error) return toast.error(error.message);
+    toast.success("Conta criada. Verifique seu e-mail para confirmar o acesso.");
+  };
+
   return (
     <div className="min-h-screen grid lg:grid-cols-2 bg-gradient-soft">
       <div className="hidden lg:flex flex-col justify-between p-12 bg-gradient-hero text-white">
@@ -71,22 +102,51 @@ export default function Auth() {
         <Card className="w-full max-w-md shadow-elevated">
           <CardHeader>
             <CardTitle>Acesse o portal</CardTitle>
-            <CardDescription>Entre com suas credenciais para continuar.</CardDescription>
+            <CardDescription>Entre ou crie sua conta para continuar.</CardDescription>
           </CardHeader>
           <CardContent>
-            <form onSubmit={onLogin} className="space-y-4">
-              <div>
-                <Label htmlFor="login-email">E-mail</Label>
-                <Input id="login-email" name="email" type="email" required autoComplete="email" />
-              </div>
-              <div>
-                <Label htmlFor="login-password">Senha</Label>
-                <Input id="login-password" name="password" type="password" required autoComplete="current-password" />
-              </div>
-              <Button type="submit" className="w-full" disabled={loading}>
-                {loading ? "Entrando..." : "Entrar"}
-              </Button>
-            </form>
+            <Tabs defaultValue="login" className="w-full">
+              <TabsList className="grid w-full grid-cols-2">
+                <TabsTrigger value="login">Entrar</TabsTrigger>
+                <TabsTrigger value="signup">Criar conta</TabsTrigger>
+              </TabsList>
+
+              <TabsContent value="login" className="mt-6">
+                <form onSubmit={onLogin} className="space-y-4">
+                  <div>
+                    <Label htmlFor="login-email">E-mail</Label>
+                    <Input id="login-email" name="email" type="email" required autoComplete="email" />
+                  </div>
+                  <div>
+                    <Label htmlFor="login-password">Senha</Label>
+                    <Input id="login-password" name="password" type="password" required autoComplete="current-password" />
+                  </div>
+                  <Button type="submit" className="w-full" disabled={loading}>
+                    {loading ? "Entrando..." : "Entrar"}
+                  </Button>
+                </form>
+              </TabsContent>
+
+              <TabsContent value="signup" className="mt-6">
+                <form onSubmit={onSignup} className="space-y-4">
+                  <div>
+                    <Label htmlFor="signup-name">Nome</Label>
+                    <Input id="signup-name" name="fullName" type="text" required autoComplete="name" />
+                  </div>
+                  <div>
+                    <Label htmlFor="signup-email">E-mail</Label>
+                    <Input id="signup-email" name="email" type="email" required autoComplete="email" />
+                  </div>
+                  <div>
+                    <Label htmlFor="signup-password">Senha</Label>
+                    <Input id="signup-password" name="password" type="password" required autoComplete="new-password" />
+                  </div>
+                  <Button type="submit" className="w-full" disabled={loading}>
+                    {loading ? "Criando..." : "Criar conta"}
+                  </Button>
+                </form>
+              </TabsContent>
+            </Tabs>
           </CardContent>
         </Card>
       </div>
