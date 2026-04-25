@@ -53,6 +53,16 @@ export default function Instances() {
   const [testing, setTesting] = useState<Record<string, boolean>>({});
   const [testResult, setTestResult] = useState<Record<string, { ok: boolean; state?: string; detail?: string; at: string }>>({});
 
+  // Import / sync existing instances from an Evolution server
+  const [syncOpen, setSyncOpen] = useState(false);
+  const [syncLoading, setSyncLoading] = useState(false);
+  const [serverItems, setServerItems] = useState<Array<{ instance_name: string; status: string; owner?: string | null; profile_name?: string | null }>>([]);
+  const [syncBaseUrl, setSyncBaseUrl] = useState("");
+  const [syncApiKey, setSyncApiKey] = useState("");
+  const [syncPollSec, setSyncPollSec] = useState(30);
+  const [selected, setSelected] = useState<Record<string, boolean>>({});
+  const [importing, setImporting] = useState(false);
+
   const load = async () => {
     if (!organizationId) return;
     setLoading(true);
