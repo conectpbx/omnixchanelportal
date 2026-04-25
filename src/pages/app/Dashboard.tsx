@@ -15,6 +15,9 @@ export default function Dashboard() {
   const [kpi, setKpi] = useState({ messages: 0, rules: 0, tickets: 0, errors: 0 });
   const [recent, setRecent] = useState<any[]>([]);
   const [instances, setInstances] = useState<any[]>([]);
+  const [evoInstances, setEvoInstances] = useState<any[] | null>(null);
+  const [evoLoading, setEvoLoading] = useState(false);
+  const [evoError, setEvoError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!organizationId) { setLoading(false); return; }
