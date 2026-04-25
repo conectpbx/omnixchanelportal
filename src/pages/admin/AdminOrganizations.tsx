@@ -31,11 +31,21 @@ export default function AdminOrganizations() {
   useEffect(() => { if (isSuperAdmin) load(); }, [isSuperAdmin]);
 
   const loadMembers = async (orgId: string) => {
-    const { data } = await supabase
+    const { data: memberRows, error } = await supabase
       .from("organization_members")
-      .select("id, role, user_id, profile:profiles(email, full_name)")
+      .select("id, role, user_id")
       .eq("organization_id", orgId);
-    setMembers((m) => ({ ...m, [orgId]: data ?? [] }));
+    if (error) return toast.error(error.message);
+
+    const userIds = (memberRows ?? []).map((member) => member.user_id);
+    const { data: profiles } = userIds.length
+      ? await supabase.from("profiles").select("id, email, full_name").in("id", userIds)
+      : { data: [] };
+    const profilesById = new Map((profiles ?? []).map((profile) => [profile.id, profile]));
+    setMembers((m) => ({
+      ...m,
+      [orgId]: (memberRows ?? []).map((member) => ({ ...member, profile: profilesById.get(member.user_id) })),
+    }));
   };
 
   const onCreate = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -54,14 +64,10 @@ export default function AdminOrganizations() {
   };
 
   const addMember = async (orgId: string, email: string) => {
-    if (!email.trim()) return;
-    // Find profile by email
-    const { data: profile } = await supabase.from("profiles").select("id").eq("email", email.trim().toLowerCase()).maybeSingle();
-    if (!profile) return toast.error("Usuário não encontrado. Peça que ele se cadastre primeiro.");
-    const { error } = await supabase.from("organization_members").insert({
-      organization_id: orgId,
-      user_id: profile.id,
-      role: memberRole as any,
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!normalizedEmail) return;
+    const { error } = await supabase.functions.invoke("add-organization-member", {
+      body: { organization_id: orgId, email: normalizedEmail, role: memberRole },
     });
     if (error) return toast.error(error.message);
     toast.success("Membro adicionado");
