@@ -87,6 +87,26 @@ Deno.serve(async (req) => {
       return jsonResponse({ ok: true, status: r.status });
     }
 
+    if (action === "fetchInstances") {
+      // Lists ALL instances on the Evolution API server (not just the ones we configured).
+      const r = await fetch(`${baseUrl}/instance/fetchInstances`, { headers });
+      const data = await r.json().catch(() => ([]));
+      const arr = Array.isArray(data) ? data : (Array.isArray(data?.instances) ? data.instances : []);
+      const items = arr.map((it: any) => {
+        const inst = it?.instance ?? it;
+        return {
+          instance_name: inst?.instanceName ?? inst?.name ?? null,
+          status: inst?.status ?? inst?.state ?? inst?.connectionStatus ?? "unknown",
+          owner: inst?.owner ?? inst?.ownerJid ?? null,
+          profile_name: inst?.profileName ?? inst?.profile_name ?? null,
+          profile_picture_url: inst?.profilePictureUrl ?? inst?.profilePicUrl ?? null,
+          integration: inst?.integration ?? null,
+          server_url: inst?.serverUrl ?? null,
+        };
+      });
+      return jsonResponse({ ok: true, items, raw: data });
+    }
+
     return jsonResponse({ error: "unknown_action" }, 400);
   } catch (e) {
     await logEvent(admin, {

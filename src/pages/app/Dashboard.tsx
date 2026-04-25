@@ -2,10 +2,12 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useActiveOrg } from "@/hooks/useActiveOrg";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { MessageSquare, Workflow, Ticket, AlertTriangle, Smartphone } from "lucide-react";
+import { MessageSquare, Workflow, Ticket, AlertTriangle, Smartphone, Cloud, RefreshCw } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Link } from "react-router-dom";
+import { toast } from "sonner";
 
 export default function Dashboard() {
   const { organizationId, organization, role } = useActiveOrg();
@@ -13,6 +15,9 @@ export default function Dashboard() {
   const [kpi, setKpi] = useState({ messages: 0, rules: 0, tickets: 0, errors: 0 });
   const [recent, setRecent] = useState<any[]>([]);
   const [instances, setInstances] = useState<any[]>([]);
+  const [evoInstances, setEvoInstances] = useState<any[] | null>(null);
+  const [evoLoading, setEvoLoading] = useState(false);
+  const [evoError, setEvoError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!organizationId) { setLoading(false); return; }
@@ -38,6 +43,36 @@ export default function Dashboard() {
       setLoading(false);
     })();
   }, [organizationId]);
+
+  const fetchEvolutionInstances = async () => {
+    if (instances.length === 0) {
+      setEvoError("Cadastre ao menos uma instância em /app/instances para usar as credenciais da Evolution.");
+      return;
+    }
+    setEvoLoading(true);
+    setEvoError(null);
+    try {
+      const { data, error } = await supabase.functions.invoke("evolution-proxy", {
+        body: { instance_id: instances[0].id, action: "fetchInstances" },
+      });
+      if (error) throw error;
+      if (!data?.ok) throw new Error(data?.error ?? "Falha ao consultar Evolution");
+      setEvoInstances(data.items ?? []);
+    } catch (e: any) {
+      setEvoError(e?.message ?? "Erro ao buscar instâncias");
+      toast.error("Falha ao consultar Evolution API");
+    } finally {
+      setEvoLoading(false);
+    }
+  };
+
+  // Auto-load once we have at least one configured instance
+  useEffect(() => {
+    if (instances.length > 0 && evoInstances === null && !evoLoading) {
+      fetchEvolutionInstances();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [instances.length]);
 
   if (!organizationId) {
     return <EmptyOrg />;
@@ -89,6 +124,72 @@ export default function Dashboard() {
                   </Badge>
                 </li>
               ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between">
+          <div>
+            <CardTitle className="flex items-center gap-2"><Cloud className="h-4 w-4" /> Evolution API · instâncias no servidor</CardTitle>
+            <p className="text-xs text-muted-foreground mt-1">
+              Lista todas as instâncias existentes diretamente na Evolution API (usando as credenciais da primeira instância configurada).
+            </p>
+          </div>
+          <Button size="sm" variant="outline" onClick={fetchEvolutionInstances} disabled={evoLoading || instances.length === 0}>
+            <RefreshCw className={`h-3.5 w-3.5 mr-1.5 ${evoLoading ? "animate-spin" : ""}`} />
+            Atualizar
+          </Button>
+        </CardHeader>
+        <CardContent>
+          {instances.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              Nenhuma instância configurada. <Link to="/app/instances" className="text-primary hover:underline">Configure ao menos uma</Link> para listar o servidor Evolution.
+            </p>
+          ) : evoLoading && evoInstances === null ? (
+            <div className="space-y-2">{Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}</div>
+          ) : evoError ? (
+            <p className="text-sm text-destructive">{evoError}</p>
+          ) : !evoInstances || evoInstances.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Nenhuma instância encontrada no servidor Evolution.</p>
+          ) : (
+            <ul className="divide-y">
+              {evoInstances.map((it, idx) => {
+                const linked = instances.some((i) => i.instance_name === it.instance_name);
+                const stateNorm = String(it.status ?? "").toLowerCase();
+                const isOpen = stateNorm === "open" || stateNorm === "connected";
+                const isConnecting = stateNorm === "connecting";
+                return (
+                  <li key={`${it.instance_name}-${idx}`} className="py-3 flex items-center gap-3">
+                    {it.profile_picture_url ? (
+                      <img src={it.profile_picture_url} alt="" className="h-8 w-8 rounded-full object-cover" />
+                    ) : (
+                      <div className="h-8 w-8 rounded-full bg-muted grid place-items-center">
+                        <Smartphone className="h-4 w-4 text-muted-foreground" />
+                      </div>
+                    )}
+                    <div className="flex-1 min-w-0">
+                      <div className="text-sm font-medium truncate">
+                        {it.profile_name || it.instance_name}
+                      </div>
+                      <div className="text-xs text-muted-foreground truncate">
+                        {it.instance_name}
+                        {it.owner && <> · {it.owner}</>}
+                        {it.integration && <> · {it.integration}</>}
+                      </div>
+                    </div>
+                    {linked ? (
+                      <Badge variant="outline" className="text-xs">vinculada</Badge>
+                    ) : (
+                      <Badge variant="secondary" className="text-xs">não vinculada</Badge>
+                    )}
+                    <Badge variant={isOpen ? "default" : isConnecting ? "secondary" : "outline"}>
+                      {it.status ?? "unknown"}
+                    </Badge>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </CardContent>
