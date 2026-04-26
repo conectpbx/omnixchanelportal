@@ -2,9 +2,12 @@ import { useCallback, useEffect, useMemo } from "react";
 import {
   Background,
   Controls,
-  MiniMap,
+  Handle,
+  Panel,
+  Position,
   ReactFlow,
   addEdge,
+  MarkerType,
   useEdgesState,
   useNodesState,
   type Connection,
@@ -16,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 import { MessageCircle, Plus, Ticket, GitBranch, Webhook } from "lucide-react";
 
 export type WorkflowNodeKind = "trigger" | "condition" | "action" | "webhook";
@@ -81,17 +85,20 @@ function toN8nPayload(nodes: WorkflowFlowNode[], edges: Edge[]) {
 function NodeCard({ data }: { data: WorkflowNodeData }) {
   const template = nodeTemplates[data.kind];
   const Icon = template.icon;
+
   return (
-    <div className="min-w-48 rounded-md border border-border bg-card shadow-card overflow-hidden">
+    <div className="group relative min-w-52 rounded-lg border border-border bg-card/95 shadow-card overflow-hidden transition-all hover:shadow-lg hover:-translate-y-0.5">
+      <Handle type="target" position={Position.Left} className="!h-2.5 !w-2.5 !bg-primary !border-background/80" />
       <div className={`flex items-center gap-2 px-3 py-2 text-xs font-semibold ${template.colorClass}`}>
         <Icon className="h-3.5 w-3.5" />
         {data.label}
       </div>
-      <div className="px-3 py-2 text-[11px] text-muted-foreground">
+      <div className="px-3 py-2 text-[11px] text-muted-foreground min-h-14">
         {Object.entries(data.config ?? {}).slice(0, 2).map(([key, value]) => (
           <div key={key} className="truncate"><span className="font-medium text-foreground">{key}:</span> {String(value)}</div>
         ))}
       </div>
+      <Handle type="source" position={Position.Right} className="!h-2.5 !w-2.5 !bg-primary !border-background/80" />
     </div>
   );
 }
@@ -153,11 +160,22 @@ export function WorkflowEditor({ nodes: initialNodes, edges: initialEdges, onCha
           onEdgesChange={onEdgesChange}
           onConnect={onConnect}
           nodeTypes={nodeTypes}
+          defaultEdgeOptions={{
+            type: "smoothstep",
+            markerEnd: { type: MarkerType.ArrowClosed, width: 18, height: 18 },
+            style: { strokeWidth: 2 },
+          }}
+          connectionLineStyle={{ strokeWidth: 2 }}
+          snapToGrid
+          snapGrid={[20, 20]}
+          proOptions={{ hideAttribution: true }}
           fitView
         >
-          <Background gap={20} />
-          <MiniMap pannable zoomable />
+          <Background gap={20} size={1.2} />
           <Controls />
+          <Panel position="top-left" className="rounded-md border border-border bg-card/90 px-3 py-2 text-xs text-muted-foreground shadow-sm backdrop-blur-sm">
+            Dica: arraste para conectar os nodes e use scroll para zoom.
+          </Panel>
         </ReactFlow>
       </div>
 
@@ -196,7 +214,8 @@ export function WorkflowEditor({ nodes: initialNodes, edges: initialEdges, onCha
             </div>
             <div>
               <Label>Parâmetros JSON</Label>
-              <Input
+              <Textarea
+                className="min-h-28 font-mono text-xs"
                 value={JSON.stringify(selectedNode.data.config ?? {})}
                 onChange={(e) => {
                   try { updateSelectedNode(selectedNode.id, { config: JSON.parse(e.target.value || "{}") }); } catch { /* edição parcial */ }
