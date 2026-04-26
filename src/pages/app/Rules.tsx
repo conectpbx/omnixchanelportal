@@ -41,6 +41,17 @@ export default function Rules() {
     const fd = new FormData(e.currentTarget);
     const keywords = String(fd.get("keywords") ?? "").split(",").map((s) => s.trim()).filter(Boolean);
     const groups = String(fd.get("groups") ?? "").split(/[\n,]/).map((s) => s.trim()).filter(Boolean);
+    const conditions = [
+      ...groups.map((jid) => ({ field: "group_id", operator: "equals", value: jid })),
+      ...keywords.map((word) => ({ field: "message", operator: matchType === "regex" ? "regex" : "contains", value: word })),
+    ];
+    const actions = [{
+      type: "create_ticket",
+      integration: "zoho",
+      subject: String(fd.get("subject") ?? "").trim() || "Mensagem WhatsApp: {sender_name}",
+      priority: String(fd.get("priority") ?? "Medium"),
+      departmentId: String(fd.get("dept") ?? "").trim() || null,
+    }];
 
     if (!keywords.length) return toast.error("Adicione ao menos uma palavra-chave");
 
@@ -56,7 +67,10 @@ export default function Rules() {
       ticket_subject_template: String(fd.get("subject") ?? "").trim() || "Mensagem WhatsApp: {sender_name}",
       ticket_priority: String(fd.get("priority") ?? "Medium"),
       zoho_department_id: String(fd.get("dept") ?? "").trim() || null,
-    });
+      trigger_name: "message_received",
+      conditions,
+      actions,
+    } as any);
     if (error) return toast.error(error.message);
     toast.success("Regra criada");
     setOpen(false);
@@ -181,9 +195,10 @@ export default function Rules() {
                 </div>
               </CardHeader>
               <CardContent className="text-sm text-muted-foreground space-y-1">
-                <div><strong>Match:</strong> {r.match_type} · <strong>Palavras:</strong> {r.keywords?.join(", ")}</div>
+                <div><strong>Trigger:</strong> {r.trigger_name ?? "message_received"} · <strong>Condições:</strong> {(r.conditions?.length ?? 0) || r.keywords?.length || 0}</div>
+                <div><strong>Match legado:</strong> {r.match_type} · <strong>Palavras:</strong> {r.keywords?.join(", ")}</div>
                 {r.group_jids?.length > 0 && <div><strong>Grupos:</strong> {r.group_jids.join(", ")}</div>}
-                <div><strong>Ticket:</strong> {r.ticket_subject_template} ({r.ticket_priority})</div>
+                <div><strong>Ações:</strong> {(r.actions ?? [{ type: "create_ticket" }]).map((a: any) => a.type).join(", ")}</div>
               </CardContent>
             </Card>
           ))}

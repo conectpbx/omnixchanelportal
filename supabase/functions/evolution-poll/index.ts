@@ -3,6 +3,7 @@
 // Enqueues rule processing per inserted inbound message.
 import { corsHeaders, jsonResponse } from "../_shared/cors.ts";
 import { serviceClient, logEvent } from "../_shared/logger.ts";
+import { enqueueMessageRules, normalizeEvolutionMessages, persistNormalizedMessage } from "../_shared/message_pipeline.ts";
 
 const POLL_BATCH = 25; // max instances per tick
 const LOOKBACK_FALLBACK_MIN = 10;
@@ -57,50 +58,11 @@ async function pollInstance(admin: ReturnType<typeof serviceClient>, inst: Insta
   let inserted = 0;
   let maxTs = sinceIso;
 
-  for (const m of list) {
-    const key = m.key ?? {};
-    const remoteJid: string = key.remoteJid ?? m.remoteJid ?? "";
-    if (!remoteJid) continue;
-    const isGroup = remoteJid.endsWith("@g.us");
-    const externalId: string = key.id ?? m.id ?? crypto.randomUUID();
-    const fromMe: boolean = !!key.fromMe;
-    const senderJid: string | null = key.participant ?? m.participant ?? (isGroup ? null : remoteJid);
-    const messageType: string = m.messageType ?? "text";
-    const body: string =
-      m.message?.conversation ??
-      m.message?.extendedTextMessage?.text ??
-      m.body ??
-      "";
-    const senderName: string = m.pushName ?? m.notifyName ?? "";
-    const tsRaw = m.messageTimestamp ?? key.messageTimestamp;
-    const ts = tsRaw ? new Date(Number(tsRaw) * 1000).toISOString() : new Date().toISOString();
-    if (ts > maxTs) maxTs = ts;
-
-    const { data: ins, error } = await admin.from("evolution_messages").upsert({
-      organization_id: inst.organization_id,
-      instance_id: inst.id,
-      external_id: externalId,
-      remote_jid: remoteJid,
-      is_group: isGroup,
-      group_name: isGroup ? m.groupName ?? null : null,
-      from_me: fromMe,
-      sender_jid: senderJid,
-      sender_name: senderName,
-      message_type: messageType,
-      body,
-      raw: m,
-      message_timestamp: ts,
-    }, { onConflict: "instance_id,external_id", ignoreDuplicates: false })
-      .select("id, from_me, body")
-      .maybeSingle();
-
-    if (error) continue;
-    if (ins && !ins.from_me && ins.body) {
-      await admin.from("job_queue").insert({
-        organization_id: inst.organization_id,
-        job_type: "process_message_rules",
-        payload: { message_id: ins.id },
-      });
+  for (const msg of normalizeEvolutionMessages(list)) {
+    if (msg.message_timestamp > maxTs) maxTs = msg.message_timestamp;
+    const saved = await persistNormalizedMessage(admin, inst, msg);
+    if (saved.inserted && saved.message && !saved.message.from_me && saved.message.body) {
+      await enqueueMessageRules(admin, inst.organization_id, saved.message.id);
       inserted++;
     }
   }
