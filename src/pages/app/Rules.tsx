@@ -8,11 +8,11 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { WorkflowEditor, getStarterWorkflow, type WorkflowFlowNode } from "@/components/workflows/WorkflowEditor";
-import { Play, Plus, RefreshCw, Trash2, Workflow } from "lucide-react";
+import { DownloadCloud, Play, Plus, RefreshCw, Trash2, Workflow } from "lucide-react";
 import { toast } from "sonner";
 import type { Edge } from "@xyflow/react";
 
@@ -106,11 +106,11 @@ export default function Rules() {
     };
 
     const query = editingWorkflow
-      ? db.from("automation_workflows").update(payload).eq("id", editingWorkflow.id)
-      : db.from("automation_workflows").insert(payload);
-    const { error } = await query;
+      ? db.from("automation_workflows").update(payload).eq("id", editingWorkflow.id).select("id").single()
+      : db.from("automation_workflows").insert(payload).select("id").single();
+    const { data: savedWorkflow, error } = await query;
     if (error) return toast.error(error.message);
-    await db.from("automation_workflow_logs").insert({ organization_id: organizationId, workflow_id: editingWorkflow?.id ?? null, action: editingWorkflow ? "update" : "create", status: "success", message: "Workflow salvo no editor visual" });
+    await db.from("automation_workflow_logs").insert({ organization_id: organizationId, workflow_id: savedWorkflow?.id ?? editingWorkflow?.id ?? null, action: editingWorkflow ? "update" : "create", status: "success", message: "Workflow salvo no editor visual" });
     toast.success("Workflow salvo");
     setWorkflowOpen(false); setEditingWorkflow(null); load();
   };
@@ -135,6 +135,14 @@ export default function Rules() {
     load();
   };
 
+  const importN8nWorkflows = async () => {
+    if (!organizationId) return;
+    const { data, error } = await supabase.functions.invoke("n8n-workflows", { body: { operation: "import", organization_id: organizationId } });
+    if (error) return toast.error(error.message);
+    toast.success(`${data?.imported ?? 0} workflows importados do n8n`);
+    load();
+  };
+
   const workflowJsonPreview = useMemo(() => JSON.stringify(flowState.n8nPayload, null, 2), [flowState.n8nPayload]);
 
   return (
@@ -145,11 +153,12 @@ export default function Rules() {
           <p className="text-muted-foreground mt-1">Workflows visuais sincronizados com n8n e regras legadas para tickets no Zoho Desk.</p>
         </div>
         <div className="flex gap-2">
+          <Button variant="outline" onClick={importN8nWorkflows}><DownloadCloud className="mr-2 h-4 w-4" /> Importar do n8n</Button>
           <Button variant="outline" onClick={() => openWorkflowEditor()}><Workflow className="mr-2 h-4 w-4" /> Novo workflow</Button>
           <Dialog open={open} onOpenChange={setOpen}>
             <DialogTrigger asChild><Button><Plus className="mr-2 h-4 w-4" /> Nova regra</Button></DialogTrigger>
             <DialogContent className="max-w-2xl">
-              <DialogHeader><DialogTitle>Nova regra legada</DialogTitle></DialogHeader>
+              <DialogHeader><DialogTitle>Nova regra legada</DialogTitle><DialogDescription>Crie uma regra simples local para mensagens e tickets.</DialogDescription></DialogHeader>
               <form onSubmit={onCreate} className="space-y-4">
                 <div className="grid md:grid-cols-2 gap-4">
                   <div><Label>Nome</Label><Input name="name" required maxLength={80} /></div>
@@ -169,7 +178,7 @@ export default function Rules() {
 
       <Dialog open={workflowOpen} onOpenChange={setWorkflowOpen}>
         <DialogContent className="max-w-[1180px] max-h-[92vh] overflow-y-auto">
-          <DialogHeader><DialogTitle>{editingWorkflow ? "Editar workflow" : "Novo workflow"}</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>{editingWorkflow ? "Editar workflow" : "Novo workflow"}</DialogTitle><DialogDescription>Monte o fluxo visual, salve no sistema e sincronize com o n8n.</DialogDescription></DialogHeader>
           <form onSubmit={saveWorkflow} className="space-y-4">
             <div className="grid md:grid-cols-[1fr_1fr_auto] gap-4 items-end">
               <div><Label>Nome</Label><Input name="workflow_name" required maxLength={100} defaultValue={editingWorkflow?.name ?? "Atendimento WhatsApp → Ticket"} /></div>
