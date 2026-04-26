@@ -16,7 +16,9 @@ export type Database = {
     Tables: {
       automation_rules: {
         Row: {
+          actions: Json
           case_sensitive: boolean
+          conditions: Json
           created_at: string
           description: string | null
           group_jids: string[]
@@ -27,13 +29,17 @@ export type Database = {
           match_type: Database["public"]["Enums"]["rule_match_type"]
           name: string
           organization_id: string
+          stop_on_match: boolean
           ticket_priority: string
           ticket_subject_template: string
+          trigger_name: string
           updated_at: string
           zoho_department_id: string | null
         }
         Insert: {
+          actions?: Json
           case_sensitive?: boolean
+          conditions?: Json
           created_at?: string
           description?: string | null
           group_jids?: string[]
@@ -44,13 +50,17 @@ export type Database = {
           match_type?: Database["public"]["Enums"]["rule_match_type"]
           name: string
           organization_id: string
+          stop_on_match?: boolean
           ticket_priority?: string
           ticket_subject_template?: string
+          trigger_name?: string
           updated_at?: string
           zoho_department_id?: string | null
         }
         Update: {
+          actions?: Json
           case_sensitive?: boolean
+          conditions?: Json
           created_at?: string
           description?: string | null
           group_jids?: string[]
@@ -61,8 +71,10 @@ export type Database = {
           match_type?: Database["public"]["Enums"]["rule_match_type"]
           name?: string
           organization_id?: string
+          stop_on_match?: boolean
           ticket_priority?: string
           ticket_subject_template?: string
+          trigger_name?: string
           updated_at?: string
           zoho_department_id?: string | null
         }
@@ -82,6 +94,90 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      contacts: {
+        Row: {
+          created_at: string
+          display_name: string | null
+          id: string
+          instance_id: string
+          jid: string
+          last_message_at: string | null
+          metadata: Json
+          organization_id: string
+          phone: string | null
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          display_name?: string | null
+          id?: string
+          instance_id: string
+          jid: string
+          last_message_at?: string | null
+          metadata?: Json
+          organization_id: string
+          phone?: string | null
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          display_name?: string | null
+          id?: string
+          instance_id?: string
+          jid?: string
+          last_message_at?: string | null
+          metadata?: Json
+          organization_id?: string
+          phone?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      conversation_sessions: {
+        Row: {
+          contact_id: string | null
+          created_at: string
+          group_id: string | null
+          id: string
+          instance_id: string
+          last_message_at: string | null
+          last_message_id: string | null
+          metadata: Json
+          organization_id: string
+          remote_jid: string
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          contact_id?: string | null
+          created_at?: string
+          group_id?: string | null
+          id?: string
+          instance_id: string
+          last_message_at?: string | null
+          last_message_id?: string | null
+          metadata?: Json
+          organization_id: string
+          remote_jid: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          contact_id?: string | null
+          created_at?: string
+          group_id?: string | null
+          id?: string
+          instance_id?: string
+          last_message_at?: string | null
+          last_message_id?: string | null
+          metadata?: Json
+          organization_id?: string
+          remote_jid?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: []
       }
       event_logs: {
         Row: {
@@ -479,6 +575,75 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      ticket_events: {
+        Row: {
+          actor_type: string
+          created_at: string
+          event_type: string
+          id: string
+          message: string | null
+          metadata: Json
+          organization_id: string
+          ticket_id: string | null
+        }
+        Insert: {
+          actor_type?: string
+          created_at?: string
+          event_type: string
+          id?: string
+          message?: string | null
+          metadata?: Json
+          organization_id: string
+          ticket_id?: string | null
+        }
+        Update: {
+          actor_type?: string
+          created_at?: string
+          event_type?: string
+          id?: string
+          message?: string | null
+          metadata?: Json
+          organization_id?: string
+          ticket_id?: string | null
+        }
+        Relationships: []
+      }
+      whatsapp_groups: {
+        Row: {
+          created_at: string
+          group_jid: string
+          id: string
+          instance_id: string
+          last_message_at: string | null
+          metadata: Json
+          name: string | null
+          organization_id: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          group_jid: string
+          id?: string
+          instance_id: string
+          last_message_at?: string | null
+          metadata?: Json
+          name?: string | null
+          organization_id: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          group_jid?: string
+          id?: string
+          instance_id?: string
+          last_message_at?: string | null
+          metadata?: Json
+          name?: string | null
+          organization_id?: string
+          updated_at?: string
+        }
+        Relationships: []
       }
       zoho_integrations: {
         Row: {
