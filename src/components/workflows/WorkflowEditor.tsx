@@ -3,7 +3,6 @@ import {
   Background,
   Controls,
   Handle,
-  MiniMap,
   Panel,
   Position,
   ReactFlow,
@@ -173,19 +172,6 @@ export function WorkflowEditor({ nodes: initialNodes, edges: initialEdges, onCha
           fitView
         >
           <Background gap={20} size={1.2} />
-          <MiniMap
-            pannable
-            zoomable
-            className="!bg-card !border !border-border"
-            nodeColor={(node) => {
-              const kind = (node.data as WorkflowNodeData | undefined)?.kind;
-              if (kind === "trigger") return "hsl(var(--primary))";
-              if (kind === "condition") return "hsl(var(--accent))";
-              if (kind === "action") return "hsl(var(--success))";
-              if (kind === "webhook") return "hsl(var(--warning))";
-              return "hsl(var(--muted))";
-            }}
-          />
           <Controls />
           <Panel position="top-left" className="rounded-md border border-border bg-card/90 px-3 py-2 text-xs text-muted-foreground shadow-sm backdrop-blur-sm">
             Dica: arraste para conectar os nodes e use scroll para zoom.
