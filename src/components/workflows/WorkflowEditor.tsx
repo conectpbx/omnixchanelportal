@@ -26,7 +26,7 @@ type WorkflowNodeData = {
   config?: Record<string, unknown>;
 };
 
-type WorkflowFlowNode = Node<WorkflowNodeData>;
+export type WorkflowFlowNode = Node<WorkflowNodeData>;
 
 type WorkflowEditorProps = {
   nodes: WorkflowFlowNode[];
