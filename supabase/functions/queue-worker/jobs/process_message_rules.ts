@@ -17,15 +17,13 @@ export async function processMessageRules(supabase: any, payload: { message_id: 
     .from("automation_rules")
     .select("*")
     .eq("organization_id", msg.organization_id)
+    .eq("trigger_name", payload?.trigger ?? "message_received")
     .eq("is_active", true);
 
   if (!rules?.length) return;
 
   for (const rule of rules) {
-    if (rule.instance_id && rule.instance_id !== msg.instance_id) continue;
-    if (rule.group_jids?.length && !rule.group_jids.includes(msg.remote_jid)) continue;
-
-    const matched = matchKeywords(msg.body ?? "", rule);
+    const matched = matchRule(msg, rule);
     if (!matched) {
       await supabase.from("rule_executions").insert({
         organization_id: msg.organization_id,
@@ -36,67 +34,40 @@ export async function processMessageRules(supabase: any, payload: { message_id: 
       continue;
     }
 
-    // Create ticket
-    const subject = renderTemplate(rule.ticket_subject_template, msg);
-    const { data: ticketRow } = await supabase
-      .from("zoho_tickets")
-      .insert({
-        organization_id: msg.organization_id,
-        message_id: msg.id,
-        rule_id: rule.id,
-        subject,
-        status: "pending",
-      })
-      .select("id")
-      .single();
+    const actions = normalizeActions(rule);
+    let lastTicketId: string | null = null;
+    let lastError: string | null = null;
 
-    try {
-      const result = await createZohoTicket(supabase, msg.organization_id, {
-        subject,
-        description: buildDescription(msg),
-        priority: rule.ticket_priority ?? "Medium",
-        departmentId: rule.zoho_department_id,
-        contactName: msg.sender_name || "WhatsApp",
-        contactPhone: msg.sender_jid?.split("@")[0] ?? "",
-      });
-
-      await supabase.from("zoho_tickets").update({
-        status: "created",
-        zoho_ticket_id: result.id,
-        zoho_ticket_number: result.ticketNumber,
-      }).eq("id", ticketRow!.id);
-
-      await supabase.from("rule_executions").insert({
-        organization_id: msg.organization_id,
-        rule_id: rule.id,
-        message_id: msg.id,
-        matched: true,
-        ticket_id: ticketRow!.id,
-      });
-
-      await logEvent(supabase, {
-        organization_id: msg.organization_id,
-        source: "rule-engine",
-        action: "ticket_created",
-        message: `Rule "${rule.name}" matched → Zoho ticket ${result.ticketNumber}`,
-        metadata: { rule_id: rule.id, message_id: msg.id, ticket: result },
-      });
-    } catch (e) {
-      const errMsg = e instanceof Error ? e.message : String(e);
-      await supabase.from("zoho_tickets").update({
-        status: "failed",
-        error_message: errMsg,
-      }).eq("id", ticketRow!.id);
-      await supabase.from("rule_executions").insert({
-        organization_id: msg.organization_id,
-        rule_id: rule.id,
-        message_id: msg.id,
-        matched: true,
-        ticket_id: ticketRow!.id,
-        error_message: errMsg,
-      });
-      throw e;
+    for (const action of actions) {
+      try {
+        if (action.type === "create_ticket") {
+          const ticketId = await executeCreateTicket(supabase, msg, rule, action);
+          lastTicketId = ticketId;
+        }
+      } catch (e) {
+        lastError = e instanceof Error ? e.message : String(e);
+        await logEvent(supabase, {
+          organization_id: msg.organization_id,
+          level: "error",
+          source: "rule-engine",
+          action: `${action.type}_failed`,
+          message: lastError,
+          metadata: { rule_id: rule.id, message_id: msg.id, action },
+        });
+        throw e;
+      }
     }
+
+    await supabase.from("rule_executions").insert({
+      organization_id: msg.organization_id,
+      rule_id: rule.id,
+      message_id: msg.id,
+      matched: true,
+      ticket_id: lastTicketId,
+      error_message: lastError,
+    });
+
+    if (rule.stop_on_match) break;
   }
 }
 
