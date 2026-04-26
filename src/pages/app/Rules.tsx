@@ -11,10 +11,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { WorkflowEditor, getStarterWorkflow } from "@/components/workflows/WorkflowEditor";
+import { WorkflowEditor, getStarterWorkflow, type WorkflowFlowNode } from "@/components/workflows/WorkflowEditor";
 import { Play, Plus, RefreshCw, Trash2, Workflow } from "lucide-react";
 import { toast } from "sonner";
-import type { Edge, Node } from "@xyflow/react";
+import type { Edge } from "@xyflow/react";
 
 type MatchType = "any_keyword" | "all_keywords" | "regex";
 type WorkflowRecord = {
@@ -24,11 +24,13 @@ type WorkflowRecord = {
   is_active: boolean;
   n8n_workflow_id: string | null;
   n8n_payload: { nodes?: unknown[]; connections?: Record<string, unknown> };
-  flow_nodes: Node[];
+  flow_nodes: WorkflowFlowNode[];
   flow_edges: Edge[];
   last_synced_at: string | null;
 };
 type WorkflowLog = { id: string; action: string; status: string; message: string | null; created_at: string };
+
+type FlowState = { nodes: WorkflowFlowNode[]; edges: Edge[]; n8nPayload: { nodes: unknown[]; connections: Record<string, unknown> } };
 
 const db = supabase as any;
 
@@ -44,7 +46,7 @@ export default function Rules() {
   const [editingWorkflow, setEditingWorkflow] = useState<WorkflowRecord | null>(null);
   const [matchType, setMatchType] = useState<MatchType>("any_keyword");
   const [instanceId, setInstanceId] = useState<string>("");
-  const [flowState, setFlowState] = useState(() => ({ ...getStarterWorkflow(), n8nPayload: { nodes: [], connections: {} } }));
+  const [flowState, setFlowState] = useState<FlowState>(() => getStarterWorkflow());
 
   const load = async () => {
     if (!organizationId) return;
