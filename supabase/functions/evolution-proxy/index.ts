@@ -5,6 +5,13 @@ import { corsHeaders, jsonResponse } from "../_shared/cors.ts";
 import { serviceClient, logEvent } from "../_shared/logger.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
+function normalizeInstanceStatus(raw: unknown) {
+  const value = String(raw ?? "unknown").toLowerCase();
+  if (["open", "connected", "online"].includes(value)) return "connected";
+  if (["connecting", "qrcode", "qr", "pairing"].includes(value)) return "connecting";
+  return "disconnected";
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
   if (req.method !== "POST") return jsonResponse({ error: "method_not_allowed" }, 405);
@@ -46,9 +53,10 @@ Deno.serve(async (req) => {
       const arr = Array.isArray(data) ? data : (Array.isArray(data?.instances) ? data.instances : []);
       const items = arr.map((it: any) => {
         const inst = it?.instance ?? it;
+        const rawStatus = inst?.status ?? inst?.state ?? inst?.connectionStatus ?? "unknown";
         return {
           instance_name: inst?.instanceName ?? inst?.name ?? null,
-          status: inst?.status ?? inst?.state ?? inst?.connectionStatus ?? "unknown",
+          status: normalizeInstanceStatus(rawStatus),
           owner: inst?.owner ?? inst?.ownerJid ?? null,
           profile_name: inst?.profileName ?? inst?.profile_name ?? null,
         };
@@ -96,7 +104,7 @@ Deno.serve(async (req) => {
       const r = await fetch(`${baseUrl}/instance/connectionState/${encodeURIComponent(instance.instance_name)}`, { headers });
       const data = await r.json().catch(() => ({}));
       const state: string = data?.instance?.state ?? data?.state ?? "unknown";
-      const mapped = state === "open" ? "connected" : state === "connecting" ? "connecting" : "disconnected";
+      const mapped = normalizeInstanceStatus(state);
       const patch: Record<string, unknown> = { status: mapped, last_seen_at: new Date().toISOString() };
       if (mapped === "connected") { patch.qr_code = null; patch.qr_updated_at = null; }
       await admin.from("evolution_instances").update(patch).eq("id", instance.id);
@@ -127,9 +135,10 @@ Deno.serve(async (req) => {
       const arr = Array.isArray(data) ? data : (Array.isArray(data?.instances) ? data.instances : []);
       const items = arr.map((it: any) => {
         const inst = it?.instance ?? it;
+        const rawStatus = inst?.status ?? inst?.state ?? inst?.connectionStatus ?? "unknown";
         return {
           instance_name: inst?.instanceName ?? inst?.name ?? null,
-          status: inst?.status ?? inst?.state ?? inst?.connectionStatus ?? "unknown",
+          status: normalizeInstanceStatus(rawStatus),
           owner: inst?.owner ?? inst?.ownerJid ?? null,
           profile_name: inst?.profileName ?? inst?.profile_name ?? null,
           profile_picture_url: inst?.profilePictureUrl ?? inst?.profilePicUrl ?? null,
@@ -137,6 +146,12 @@ Deno.serve(async (req) => {
           server_url: inst?.serverUrl ?? null,
         };
       });
+      const current = items.find((it: any) => it.instance_name === instance.instance_name);
+      if (current?.status) {
+        const patch: Record<string, unknown> = { status: current.status, last_seen_at: new Date().toISOString() };
+        if (current.status === "connected") { patch.qr_code = null; patch.qr_updated_at = null; }
+        await admin.from("evolution_instances").update(patch).eq("id", instance.id);
+      }
       return jsonResponse({ ok: true, items, raw: data });
     }
 
