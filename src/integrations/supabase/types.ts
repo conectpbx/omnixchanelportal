@@ -95,6 +95,110 @@ export type Database = {
           },
         ]
       }
+      automation_workflow_logs: {
+        Row: {
+          action: string
+          created_at: string
+          id: string
+          message: string | null
+          metadata: Json
+          organization_id: string
+          status: string
+          workflow_id: string | null
+        }
+        Insert: {
+          action: string
+          created_at?: string
+          id?: string
+          message?: string | null
+          metadata?: Json
+          organization_id: string
+          status?: string
+          workflow_id?: string | null
+        }
+        Update: {
+          action?: string
+          created_at?: string
+          id?: string
+          message?: string | null
+          metadata?: Json
+          organization_id?: string
+          status?: string
+          workflow_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "automation_workflow_logs_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "automation_workflow_logs_workflow_id_fkey"
+            columns: ["workflow_id"]
+            isOneToOne: false
+            referencedRelation: "automation_workflows"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      automation_workflows: {
+        Row: {
+          created_at: string
+          description: string | null
+          flow_edges: Json
+          flow_nodes: Json
+          id: string
+          is_active: boolean
+          last_synced_at: string | null
+          n8n_payload: Json
+          n8n_workflow_id: string | null
+          name: string
+          organization_id: string
+          source_of_truth: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          description?: string | null
+          flow_edges?: Json
+          flow_nodes?: Json
+          id?: string
+          is_active?: boolean
+          last_synced_at?: string | null
+          n8n_payload?: Json
+          n8n_workflow_id?: string | null
+          name: string
+          organization_id: string
+          source_of_truth?: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          description?: string | null
+          flow_edges?: Json
+          flow_nodes?: Json
+          id?: string
+          is_active?: boolean
+          last_synced_at?: string | null
+          n8n_payload?: Json
+          n8n_workflow_id?: string | null
+          name?: string
+          organization_id?: string
+          source_of_truth?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "automation_workflows_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       contacts: {
         Row: {
           created_at: string
