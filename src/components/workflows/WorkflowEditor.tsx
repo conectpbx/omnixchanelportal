@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import {
   Background,
   Controls,
@@ -51,7 +51,7 @@ export const starterEdges: Edge[] = [
 ];
 
 export function getStarterWorkflow() {
-  return { nodes: starterNodes, edges: starterEdges };
+  return { nodes: starterNodes, edges: starterEdges, n8nPayload: toN8nPayload(starterNodes, starterEdges) };
 }
 
 function toN8nPayload(nodes: Node<WorkflowNodeData>[], edges: Edge[]) {
@@ -104,13 +104,21 @@ export function WorkflowEditor({ nodes: initialNodes, edges: initialEdges, onCha
     onChange(nextNodes, nextEdges, toN8nPayload(nextNodes, nextEdges));
   }, [onChange]);
 
+  useEffect(() => {
+    setNodes(initialNodes.length ? initialNodes : starterNodes);
+    setEdges(initialEdges.length ? initialEdges : starterEdges);
+  }, [initialNodes, initialEdges, setNodes, setEdges]);
+
+  useEffect(() => {
+    publishChange(nodes, edges);
+  }, [nodes, edges, publishChange]);
+
   const onConnect = useCallback((connection: Connection) => {
     setEdges((eds) => {
       const next = addEdge(connection, eds);
-      publishChange(nodes, next);
       return next;
     });
-  }, [nodes, publishChange, setEdges]);
+  }, [setEdges]);
 
   const addNode = (kind: WorkflowNodeKind) => {
     const template = nodeTemplates[kind];
@@ -139,8 +147,8 @@ export function WorkflowEditor({ nodes: initialNodes, edges: initialEdges, onCha
         <ReactFlow
           nodes={nodes}
           edges={edges}
-          onNodesChange={(changes) => { onNodesChange(changes); queueMicrotask(() => publishChange(nodes, edges)); }}
-          onEdgesChange={(changes) => { onEdgesChange(changes); queueMicrotask(() => publishChange(nodes, edges)); }}
+          onNodesChange={onNodesChange}
+          onEdgesChange={onEdgesChange}
           onConnect={onConnect}
           nodeTypes={nodeTypes}
           fitView
