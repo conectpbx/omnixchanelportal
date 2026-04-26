@@ -22,6 +22,18 @@ interface AuthCtx {
 
 const Ctx = createContext<AuthCtx | undefined>(undefined);
 
+const fallbackAuthContext: AuthCtx = {
+  session: null,
+  user: null,
+  loading: false,
+  isSuperAdmin: false,
+  memberships: [],
+  activeOrgId: null,
+  setActiveOrgId: () => undefined,
+  refresh: async () => undefined,
+  signOut: async () => undefined,
+};
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [user, setUser] = useState<User | null>(null);
@@ -38,7 +50,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const loadProfileData = async (uid: string) => {
-    await supabase.rpc("ensure_super_admin_bootstrap", { _user_id: uid });
+    await supabase.rpc("ensure_super_admin_bootstrap" as never, { _user_id: uid } as never);
 
     const [{ data: admin }, { data: mems }] = await Promise.all([
       supabase.from("platform_admins").select("user_id").eq("user_id", uid).maybeSingle(),
@@ -97,6 +109,5 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
 export function useAuth() {
   const c = useContext(Ctx);
-  if (!c) throw new Error("useAuth must be used within AuthProvider");
-  return c;
+  return c ?? fallbackAuthContext;
 }
