@@ -41,7 +41,7 @@ export function normalizeEvolutionMessages(payload: unknown): NormalizedMessage[
     : Array.isArray(root?.messages?.records) ? root.messages.records
     : [root?.data ?? root];
 
-  return candidates.map((item: unknown) => {
+  return candidates.map((item: unknown): NormalizedMessage => {
     const m = asRecord(item);
     const key = asRecord(m.key);
     const message = asRecord(m.message);
@@ -64,8 +64,8 @@ export function normalizeEvolutionMessages(payload: unknown): NormalizedMessage[
       body: pickBody(message, m),
       message_timestamp: timestamp,
       raw: m,
-    } satisfies NormalizedMessage;
-  }).filter((m) => m.remote_jid && m.external_id);
+    };
+  }).filter((m: NormalizedMessage) => m.remote_jid && m.external_id);
 }
 
 export async function persistNormalizedMessage(supabase: any, instance: InstanceRow, msg: NormalizedMessage) {
