@@ -74,6 +74,16 @@ export async function processMessageRules(supabase: any, payload: RulePayload) {
   }
 }
 
+function matchRule(msg: any, rule: any): boolean {
+  if (rule.instance_id && rule.instance_id !== msg.instance_id) return false;
+  if (rule.group_jids?.length && !rule.group_jids.includes(msg.remote_jid)) return false;
+
+  const conditions = Array.isArray(rule.conditions) ? rule.conditions : [];
+  if (conditions.length > 0) return conditions.every((condition: any) => evaluateCondition(condition, msg));
+
+  return matchKeywords(msg.body ?? "", rule);
+}
+
 function matchKeywords(body: string, rule: any): boolean {
   const text = rule.case_sensitive ? body : body.toLowerCase();
   const kws: string[] = (rule.keywords ?? []).map((k: string) =>
@@ -91,6 +101,100 @@ function matchKeywords(body: string, rule: any): boolean {
     return kws.every((k) => text.includes(k));
   }
   return kws.some((k) => text.includes(k));
+}
+
+function evaluateCondition(condition: any, msg: any): boolean {
+  const fieldValue = resolveField(condition.field, msg);
+  const expected = condition.value;
+  const op = condition.operator ?? "equals";
+  const left = fieldValue == null ? "" : String(fieldValue);
+  const right = expected == null ? "" : String(expected);
+
+  if (op === "equals") return left === right;
+  if (op === "not_equals") return left !== right;
+  if (op === "contains") return left.toLowerCase().includes(right.toLowerCase());
+  if (op === "starts_with") return left.toLowerCase().startsWith(right.toLowerCase());
+  if (op === "ends_with") return left.toLowerCase().endsWith(right.toLowerCase());
+  if (op === "in") return Array.isArray(expected) && expected.map(String).includes(left);
+  if (op === "regex") {
+    try { return new RegExp(right, "i").test(left); } catch { return false; }
+  }
+  return false;
+}
+
+function resolveField(field: string, msg: any): unknown {
+  const map: Record<string, unknown> = {
+    group_id: msg.remote_jid,
+    group_jid: msg.remote_jid,
+    group_name: msg.group_name,
+    message: msg.body,
+    body: msg.body,
+    sender: msg.sender_jid,
+    sender_name: msg.sender_name,
+    instance_id: msg.instance_id,
+    message_type: msg.message_type,
+    is_group: msg.is_group,
+  };
+  return map[field] ?? msg[field];
+}
+
+function normalizeActions(rule: any): RuleAction[] {
+  const actions = Array.isArray(rule.actions) ? rule.actions : [];
+  if (actions.length > 0) return actions;
+  return [{ type: "create_ticket", integration: "zoho" }];
+}
+
+async function executeCreateTicket(supabase: any, msg: any, rule: any, action: RuleAction): Promise<string> {
+  const subject = renderTemplate(action.subject ?? rule.ticket_subject_template, msg);
+  const { data: ticketRow } = await supabase
+    .from("zoho_tickets")
+    .insert({
+      organization_id: msg.organization_id,
+      message_id: msg.id,
+      rule_id: rule.id,
+      subject,
+      status: "pending",
+    })
+    .select("id")
+    .single();
+
+  try {
+    const result = await createZohoTicket(supabase, msg.organization_id, {
+      subject,
+      description: buildDescription(msg),
+      priority: action.priority ?? rule.ticket_priority ?? "Medium",
+      departmentId: action.departmentId ?? rule.zoho_department_id,
+      contactName: msg.sender_name || "WhatsApp",
+      contactPhone: msg.sender_jid?.split("@")[0] ?? "",
+    });
+
+    await supabase.from("zoho_tickets").update({
+      status: "created",
+      zoho_ticket_id: result.id,
+      zoho_ticket_number: result.ticketNumber,
+    }).eq("id", ticketRow!.id);
+    await supabase.from("ticket_events").insert({
+      organization_id: msg.organization_id,
+      ticket_id: ticketRow!.id,
+      event_type: "created",
+      actor_type: "rule_engine",
+      message: `Ticket Zoho ${result.ticketNumber} criado`,
+      metadata: { rule_id: rule.id, message_id: msg.id, result },
+    });
+    return ticketRow!.id;
+  } catch (e) {
+    const errMsg = e instanceof Error ? e.message : String(e);
+    await supabase.from("zoho_tickets").update({ status: "failed", error_message: errMsg }).eq("id", ticketRow!.id);
+    await supabase.from("ticket_events").insert({
+      organization_id: msg.organization_id,
+      ticket_id: ticketRow!.id,
+      event_type: "failed",
+      actor_type: "rule_engine",
+      message: errMsg,
+      metadata: { rule_id: rule.id, message_id: msg.id },
+    });
+    throw e;
+  }
 }
 
 function renderTemplate(tpl: string, msg: any): string {
