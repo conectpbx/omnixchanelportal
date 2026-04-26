@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import {
   Background,
   Controls,
@@ -26,10 +26,12 @@ type WorkflowNodeData = {
   config?: Record<string, unknown>;
 };
 
+export type WorkflowFlowNode = Node<WorkflowNodeData>;
+
 type WorkflowEditorProps = {
-  nodes: Node<WorkflowNodeData>[];
+  nodes: WorkflowFlowNode[];
   edges: Edge[];
-  onChange: (nodes: Node<WorkflowNodeData>[], edges: Edge[], n8nPayload: { nodes: unknown[]; connections: Record<string, unknown> }) => void;
+  onChange: (nodes: WorkflowFlowNode[], edges: Edge[], n8nPayload: { nodes: unknown[]; connections: Record<string, unknown> }) => void;
 };
 
 const nodeTemplates: Record<WorkflowNodeKind, { label: string; icon: typeof MessageCircle; colorClass: string }> = {
@@ -39,7 +41,7 @@ const nodeTemplates: Record<WorkflowNodeKind, { label: string; icon: typeof Mess
   webhook: { label: "Webhook/API", icon: Webhook, colorClass: "bg-warning text-warning-foreground" },
 };
 
-const starterNodes: Node<WorkflowNodeData>[] = [
+const starterNodes: WorkflowFlowNode[] = [
   { id: "trigger-1", type: "default", position: { x: 40, y: 120 }, data: { label: "Mensagem recebida", kind: "trigger", config: { trigger: "message_received" } } },
   { id: "condition-1", type: "default", position: { x: 330, y: 120 }, data: { label: "Contém palavra-chave", kind: "condition", config: { field: "message", operator: "contains", value: "problema" } } },
   { id: "action-1", type: "default", position: { x: 650, y: 120 }, data: { label: "Criar ticket Zoho", kind: "action", config: { type: "create_ticket", integration: "zoho" } } },
@@ -51,10 +53,10 @@ export const starterEdges: Edge[] = [
 ];
 
 export function getStarterWorkflow() {
-  return { nodes: starterNodes, edges: starterEdges };
+  return { nodes: starterNodes, edges: starterEdges, n8nPayload: toN8nPayload(starterNodes, starterEdges) };
 }
 
-function toN8nPayload(nodes: Node<WorkflowNodeData>[], edges: Edge[]) {
+function toN8nPayload(nodes: WorkflowFlowNode[], edges: Edge[]) {
   const n8nNodes = nodes.map((node) => ({
     id: node.id,
     name: node.data.label,
@@ -97,20 +99,28 @@ function NodeCard({ data }: { data: WorkflowNodeData }) {
 const nodeTypes = { default: NodeCard };
 
 export function WorkflowEditor({ nodes: initialNodes, edges: initialEdges, onChange }: WorkflowEditorProps) {
-  const [nodes, setNodes, onNodesChange] = useNodesState<WorkflowNodeData>(initialNodes.length ? initialNodes : starterNodes);
+  const [nodes, setNodes, onNodesChange] = useNodesState<WorkflowFlowNode>(initialNodes.length ? initialNodes : starterNodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState(initialEdges.length ? initialEdges : starterEdges);
 
   const publishChange = useCallback((nextNodes: Node<WorkflowNodeData>[], nextEdges: Edge[]) => {
     onChange(nextNodes, nextEdges, toN8nPayload(nextNodes, nextEdges));
   }, [onChange]);
 
+  useEffect(() => {
+    setNodes(initialNodes.length ? initialNodes : starterNodes);
+    setEdges(initialEdges.length ? initialEdges : starterEdges);
+  }, [initialNodes, initialEdges, setNodes, setEdges]);
+
+  useEffect(() => {
+    publishChange(nodes, edges);
+  }, [nodes, edges, publishChange]);
+
   const onConnect = useCallback((connection: Connection) => {
     setEdges((eds) => {
       const next = addEdge(connection, eds);
-      publishChange(nodes, next);
       return next;
     });
-  }, [nodes, publishChange, setEdges]);
+  }, [setEdges]);
 
   const addNode = (kind: WorkflowNodeKind) => {
     const template = nodeTemplates[kind];
@@ -139,8 +149,8 @@ export function WorkflowEditor({ nodes: initialNodes, edges: initialEdges, onCha
         <ReactFlow
           nodes={nodes}
           edges={edges}
-          onNodesChange={(changes) => { onNodesChange(changes); queueMicrotask(() => publishChange(nodes, edges)); }}
-          onEdgesChange={(changes) => { onEdgesChange(changes); queueMicrotask(() => publishChange(nodes, edges)); }}
+          onNodesChange={onNodesChange}
+          onEdgesChange={onEdgesChange}
           onConnect={onConnect}
           nodeTypes={nodeTypes}
           fitView
