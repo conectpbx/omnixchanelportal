@@ -38,6 +38,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const loadProfileData = async (uid: string) => {
+    await supabase.rpc("ensure_super_admin_bootstrap", { _user_id: uid });
+
     const [{ data: admin }, { data: mems }] = await Promise.all([
       supabase.from("platform_admins").select("user_id").eq("user_id", uid).maybeSingle(),
       supabase

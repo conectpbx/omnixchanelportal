@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
@@ -8,8 +9,14 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
-import { Plus, UserPlus, ShieldCheck } from "lucide-react";
+import { Plus, UserPlus, ShieldCheck, UserRoundPlus } from "lucide-react";
 import { toast } from "sonner";
+
+const createUserSchema = z.object({
+  fullName: z.string().trim().min(2, "Nome deve ter pelo menos 2 caracteres").max(120),
+  email: z.string().trim().email("E-mail inválido").max(255),
+  password: z.string().min(8, "Senha deve ter no mínimo 8 caracteres").max(128),
+});
 
 export default function AdminOrganizations() {
   const { isSuperAdmin, refresh } = useAuth();
@@ -21,6 +28,7 @@ export default function AdminOrganizations() {
   const [memberRole, setMemberRole] = useState("agent");
   const [adminEmail, setAdminEmail] = useState("");
   const [promoting, setPromoting] = useState(false);
+  const [creatingUser, setCreatingUser] = useState(false);
 
   const load = async () => {
     setLoading(true);
@@ -63,6 +71,36 @@ export default function AdminOrganizations() {
     load();
   };
 
+  const onCreateUser = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const fd = new FormData(e.currentTarget);
+    const parsed = createUserSchema.safeParse({
+      fullName: fd.get("fullName"),
+      email: fd.get("email"),
+      password: fd.get("password"),
+    });
+    if (!parsed.success) {
+      toast.error(parsed.error.errors[0].message);
+      return;
+    }
+
+    setCreatingUser(true);
+    const { data, error } = await supabase.functions.invoke("create-user", {
+      body: {
+        email: parsed.data.email.toLowerCase(),
+        password: parsed.data.password,
+        full_name: parsed.data.fullName,
+      },
+    });
+    setCreatingUser(false);
+
+    if (error) return toast.error(error.message);
+    if (!data?.ok) return toast.error(data?.error ?? "Falha ao criar conta");
+
+    toast.success(`Conta criada para ${parsed.data.email}`);
+    (e.currentTarget as HTMLFormElement).reset();
+  };
+
   const addMember = async (orgId: string, email: string) => {
     const normalizedEmail = email.trim().toLowerCase();
     if (!normalizedEmail) return;
@@ -98,7 +136,7 @@ export default function AdminOrganizations() {
       <div className="flex items-end justify-between flex-wrap gap-3">
         <div>
           <h1 className="text-2xl md:text-3xl font-bold tracking-tight">Organizações</h1>
-          <p className="text-muted-foreground mt-1">Crie tenants e gerencie seus membros.</p>
+          <p className="text-muted-foreground mt-1">Crie tenants, contas e gerencie seus membros.</p>
         </div>
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogTrigger asChild><Button><Plus className="mr-2 h-4 w-4" /> Nova organização</Button></DialogTrigger>
@@ -124,6 +162,33 @@ export default function AdminOrganizations() {
           </DialogContent>
         </Dialog>
       </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base flex items-center gap-2">
+            <UserRoundPlus className="h-4 w-4 text-primary" /> Criar nova conta
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={onCreateUser} className="grid gap-3 md:grid-cols-3">
+            <div>
+              <Label htmlFor="create-user-name">Nome</Label>
+              <Input id="create-user-name" name="fullName" placeholder="Nome do usuário" required />
+            </div>
+            <div>
+              <Label htmlFor="create-user-email">E-mail</Label>
+              <Input id="create-user-email" name="email" type="email" placeholder="usuario@empresa.com" required />
+            </div>
+            <div>
+              <Label htmlFor="create-user-password">Senha inicial</Label>
+              <Input id="create-user-password" name="password" type="password" required minLength={8} />
+            </div>
+            <div className="md:col-span-3">
+              <Button type="submit" disabled={creatingUser}>{creatingUser ? "Criando..." : "Criar conta"}</Button>
+            </div>
+          </form>
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>
