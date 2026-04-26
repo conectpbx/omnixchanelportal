@@ -19,6 +19,13 @@ type Instance = {
   last_message_timestamp: string | null;
 };
 
+function normalizeInstanceStatus(raw: unknown) {
+  const value = String(raw ?? "unknown").toLowerCase();
+  if (["open", "connected", "online"].includes(value)) return "connected";
+  if (["connecting", "qrcode", "qr", "pairing"].includes(value)) return "connecting";
+  return "disconnected";
+}
+
 async function pollInstance(admin: ReturnType<typeof serviceClient>, inst: Instance) {
   const baseUrl = inst.base_url.replace(/\/+$/, "");
   const headers = { apikey: inst.api_key, "Content-Type": "application/json" };
@@ -28,7 +35,7 @@ async function pollInstance(admin: ReturnType<typeof serviceClient>, inst: Insta
     const sr = await fetch(`${baseUrl}/instance/connectionState/${encodeURIComponent(inst.instance_name)}`, { headers });
     const sd = await sr.json().catch(() => ({}));
     const raw: string = sd?.instance?.state ?? sd?.state ?? "unknown";
-    const mapped = raw === "open" ? "connected" : raw === "connecting" ? "connecting" : "disconnected";
+    const mapped = normalizeInstanceStatus(raw);
     const patch: Record<string, unknown> = { status: mapped, last_seen_at: new Date().toISOString() };
     if (mapped === "connected") { patch.qr_code = null; patch.qr_updated_at = null; }
     await admin.from("evolution_instances").update(patch).eq("id", inst.id);
