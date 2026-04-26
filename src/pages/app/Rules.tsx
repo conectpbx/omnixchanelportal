@@ -117,8 +117,9 @@ export default function Rules() {
 
   const openWorkflowEditor = (workflow?: WorkflowRecord) => {
     const starter = getStarterWorkflow();
+    const n8nPayload = { nodes: workflow?.n8n_payload?.nodes ?? starter.n8nPayload.nodes, connections: workflow?.n8n_payload?.connections ?? starter.n8nPayload.connections };
     setEditingWorkflow(workflow ?? null);
-    setFlowState({ nodes: workflow?.flow_nodes?.length ? workflow.flow_nodes : starter.nodes, edges: workflow?.flow_edges?.length ? workflow.flow_edges : starter.edges, n8nPayload: workflow?.n8n_payload ?? { nodes: [], connections: {} } });
+    setFlowState({ nodes: workflow?.flow_nodes?.length ? workflow.flow_nodes : starter.nodes, edges: workflow?.flow_edges?.length ? workflow.flow_edges : starter.edges, n8nPayload });
     setWorkflowOpen(true);
   };
 
