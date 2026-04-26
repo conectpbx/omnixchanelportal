@@ -2,7 +2,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders, jsonResponse } from "../_shared/cors.ts";
 import { serviceClient } from "../_shared/logger.ts";
 
-type Operation = "sync" | "execute" | "delete";
+type Operation = "sync" | "execute" | "delete" | "import";
 
 type RequestBody = {
   operation?: Operation;
@@ -52,11 +52,41 @@ Deno.serve(async (req) => {
   const operation = body.operation;
   const organizationId = body.organization_id;
   const workflowId = body.workflow_id;
-  if (!operation || !["sync", "execute", "delete"].includes(operation)) return jsonResponse({ error: "invalid_operation" }, 400);
-  if (!organizationId || !workflowId) return jsonResponse({ error: "missing_required_fields" }, 400);
+  if (!operation || !["sync", "execute", "delete", "import"].includes(operation)) return jsonResponse({ error: "invalid_operation" }, 400);
+  if (!organizationId || (operation !== "import" && !workflowId)) return jsonResponse({ error: "missing_required_fields" }, 400);
 
   const admin = serviceClient();
   if (!(await roleAllowed(admin, userRes.user.id, organizationId))) return jsonResponse({ error: "forbidden" }, 403);
+
+  const flowFromN8n = (n8nWorkflow: any) => ({
+    nodes: (n8nWorkflow.nodes ?? []).map((node: any, index: number) => ({
+      id: String(node.id ?? node.name ?? `n8n-${index}`),
+      type: "default",
+      position: { x: Number(node.position?.[0] ?? 80 + index * 260), y: Number(node.position?.[1] ?? 140) },
+      data: { label: String(node.name ?? `Node ${index + 1}`), kind: node.type?.includes("if") ? "condition" : node.type?.includes("http") ? "webhook" : index === 0 ? "trigger" : "action", config: node.parameters ?? {} },
+    })),
+    edges: Object.entries(n8nWorkflow.connections ?? {}).flatMap(([source, value]: [string, any]) => (value?.main?.[0] ?? []).map((target: any, index: number) => ({ id: `${source}-${target.node}-${index}`, source: String(source), target: String(target.node) }))),
+  });
+
+  if (operation === "import") {
+    try {
+      const response = await n8nRequest("/api/v1/workflows");
+      const workflows = Array.isArray(response) ? response : response.data ?? [];
+      for (const item of workflows) {
+        const n8nWorkflow = item.nodes ? item : await n8nRequest(`/api/v1/workflows/${item.id}`);
+        const flow = flowFromN8n(n8nWorkflow);
+        const record = { organization_id: organizationId, name: String(n8nWorkflow.name ?? item.name ?? "Workflow n8n"), description: "Importado do n8n", is_active: Boolean(n8nWorkflow.active ?? item.active), source_of_truth: "both_synced", n8n_workflow_id: String(n8nWorkflow.id ?? item.id), n8n_payload: { nodes: n8nWorkflow.nodes ?? [], connections: n8nWorkflow.connections ?? {} }, flow_nodes: flow.nodes, flow_edges: flow.edges, last_synced_at: new Date().toISOString() };
+        const { data: existing } = await admin.from("automation_workflows").select("id").eq("organization_id", organizationId).eq("n8n_workflow_id", record.n8n_workflow_id).maybeSingle();
+        existing?.id ? await admin.from("automation_workflows").update(record).eq("id", existing.id) : await admin.from("automation_workflows").insert(record);
+      }
+      await admin.from("automation_workflow_logs").insert({ organization_id: organizationId, action: "import", status: "success", message: `${workflows.length} workflows importados do n8n`, metadata: { count: workflows.length } });
+      return jsonResponse({ ok: true, imported: workflows.length });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Erro desconhecido";
+      await admin.from("automation_workflow_logs").insert({ organization_id: organizationId, action: "import", status: "error", message, metadata: {} });
+      return jsonResponse({ error: message }, 500);
+    }
+  }
 
   const { data: workflow, error: workflowErr } = await admin
     .from("automation_workflows")
