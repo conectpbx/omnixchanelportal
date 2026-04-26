@@ -1,7 +1,10 @@
 import { logEvent } from "../../_shared/logger.ts";
 import { createZohoTicket } from "./zoho_client.ts";
 
-export async function processMessageRules(supabase: any, payload: { message_id: string }) {
+type RulePayload = { message_id: string; trigger?: string };
+type RuleAction = { type: string; integration?: string; subject?: string; priority?: string; departmentId?: string | null };
+
+export async function processMessageRules(supabase: any, payload: RulePayload) {
   const { message_id } = payload;
   if (!message_id) throw new Error("missing message_id");
 
