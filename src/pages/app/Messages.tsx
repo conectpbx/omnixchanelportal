@@ -4,12 +4,18 @@ import { useActiveOrg } from "@/hooks/useActiveOrg";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { MessageSquare, Users, User as UserIcon } from "lucide-react";
+
+type InstanceOption = { id: string; name: string; instance_name: string };
 
 export default function Messages() {
   const { organizationId } = useActiveOrg();
   const [items, setItems] = useState<any[]>([]);
+  const [instances, setInstances] = useState<InstanceOption[]>([]);
   const [filter, setFilter] = useState("");
+  const [instanceFilter, setInstanceFilter] = useState("all");
+  const [conversationFilter, setConversationFilter] = useState("all");
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -19,7 +25,11 @@ export default function Messages() {
       const { data } = await supabase.from("evolution_messages")
         .select("*").eq("organization_id", organizationId)
         .order("message_timestamp", { ascending: false }).limit(200);
+      const { data: inst } = await supabase.from("evolution_instances")
+        .select("id, name, instance_name").eq("organization_id", organizationId)
+        .order("name", { ascending: true });
       setItems(data ?? []);
+      setInstances((inst as InstanceOption[]) ?? []);
       setLoading(false);
     })();
 
@@ -31,9 +41,11 @@ export default function Messages() {
   }, [organizationId]);
 
   const filtered = items.filter((m) =>
-    !filter || (m.body ?? "").toLowerCase().includes(filter.toLowerCase()) ||
-    (m.sender_name ?? "").toLowerCase().includes(filter.toLowerCase()) ||
-    (m.group_name ?? "").toLowerCase().includes(filter.toLowerCase())
+    (instanceFilter === "all" || m.instance_id === instanceFilter) &&
+    (conversationFilter === "all" || (conversationFilter === "groups" ? m.is_group : !m.is_group)) &&
+    (!filter || (m.body ?? "").toLowerCase().includes(filter.toLowerCase()) ||
+      (m.sender_name ?? "").toLowerCase().includes(filter.toLowerCase()) ||
+      (m.group_name ?? "").toLowerCase().includes(filter.toLowerCase()))
   );
 
   return (
@@ -43,7 +55,24 @@ export default function Messages() {
         <p className="text-muted-foreground mt-1">Últimas 200 mensagens recebidas via Evolution API (atualização em tempo real).</p>
       </div>
 
-      <Input placeholder="Buscar por texto, autor ou grupo..." value={filter} onChange={(e) => setFilter(e.target.value)} className="max-w-md" />
+      <div className="grid gap-3 md:grid-cols-[minmax(220px,1fr)_220px_220px]">
+        <Input placeholder="Buscar por texto, autor ou grupo..." value={filter} onChange={(e) => setFilter(e.target.value)} />
+        <Select value={instanceFilter} onValueChange={setInstanceFilter}>
+          <SelectTrigger><SelectValue placeholder="Instância" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Todas as instâncias</SelectItem>
+            {instances.map((inst) => <SelectItem key={inst.id} value={inst.id}>{inst.name || inst.instance_name}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        <Select value={conversationFilter} onValueChange={setConversationFilter}>
+          <SelectTrigger><SelectValue placeholder="Tipo" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Grupos e individuais</SelectItem>
+            <SelectItem value="groups">Somente grupos</SelectItem>
+            <SelectItem value="individual">Somente individuais</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
 
       <Card>
         <CardContent className="p-0">
