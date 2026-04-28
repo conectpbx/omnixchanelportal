@@ -85,7 +85,7 @@ Deno.serve(async (req) => {
       for (const item of workflows) {
         const n8nWorkflow = item.nodes ? item : await n8nRequest(`/api/v1/workflows/${item.id}`);
         const flow = flowFromN8n(n8nWorkflow);
-        const record = { organization_id: organizationId, name: String(n8nWorkflow.name ?? item.name ?? "Workflow n8n"), description: "Importado do n8n", is_active: Boolean(n8nWorkflow.active ?? item.active), source_of_truth: "both_synced", n8n_workflow_id: String(n8nWorkflow.id ?? item.id), n8n_payload: { nodes: n8nWorkflow.nodes ?? [], connections: n8nWorkflow.connections ?? {} }, flow_nodes: flow.nodes, flow_edges: flow.edges, last_synced_at: new Date().toISOString() };
+        const record = { organization_id: organizationId, name: String(n8nWorkflow.name ?? item.name ?? "Workflow n8n"), description: "Importado do n8n", is_active: Boolean(n8nWorkflow.active ?? item.active), source_of_truth: "both_synced", n8n_workflow_id: String(n8nWorkflow.id ?? item.id), n8n_payload: { nodes: n8nWorkflow.nodes ?? [], connections: n8nWorkflow.connections ?? {}, settings: n8nWorkflow.settings ?? {}, staticData: n8nWorkflow.staticData ?? null }, flow_nodes: flow.nodes, flow_edges: flow.edges, last_synced_at: new Date().toISOString() };
         const { data: existing } = await admin.from("automation_workflows").select("id").eq("organization_id", organizationId).eq("n8n_workflow_id", record.n8n_workflow_id).maybeSingle();
         existing?.id ? await admin.from("automation_workflows").update(record).eq("id", existing.id) : await admin.from("automation_workflows").insert(record);
       }
@@ -110,7 +110,8 @@ Deno.serve(async (req) => {
   try {
     let result: any = null;
     if (operation === "sync") {
-      const payload = { ...workflow.n8n_payload, name: workflow.name, active: workflow.is_active };
+      const currentPayload = workflow.n8n_payload ?? {};
+      const payload = { ...currentPayload, name: workflow.name, active: workflow.is_active, nodes: currentPayload.nodes ?? [], connections: currentPayload.connections ?? {}, settings: currentPayload.settings ?? {} };
       result = workflow.n8n_workflow_id
         ? await updateN8nWorkflow(workflow.n8n_workflow_id, payload)
         : await n8nRequest("/api/v1/workflows", { method: "POST", body: JSON.stringify(payload) });
