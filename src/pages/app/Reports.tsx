@@ -115,6 +115,60 @@ export default function Reports() {
         </CardContent>
       </Card>
 
+      <div className="grid xl:grid-cols-2 gap-6">
+        <Card>
+          <CardHeader><CardTitle>n8n · Sucesso, erros e execução</CardTitle></CardHeader>
+          <CardContent className="h-72">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={n8nSeries}>
+                <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                <XAxis dataKey="day" stroke="hsl(var(--muted-foreground))" fontSize={12} />
+                <YAxis stroke="hsl(var(--muted-foreground))" fontSize={12} />
+                <Tooltip contentStyle={{ background: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: 8 }} />
+                <Line type="monotone" dataKey="sucesso" stroke="hsl(var(--success))" strokeWidth={2} dot={false} />
+                <Line type="monotone" dataKey="erros" stroke="hsl(var(--destructive))" strokeWidth={2} dot={false} />
+                <Line type="monotone" dataKey="execucoes" stroke="hsl(var(--primary))" strokeWidth={2} dot={false} />
+              </LineChart>
+            </ResponsiveContainer>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader><CardTitle>n8n · Saúde dos workflows</CardTitle></CardHeader>
+          <CardContent className="h-72">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={workflowHealth}>
+                <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                <XAxis dataKey="status" stroke="hsl(var(--muted-foreground))" fontSize={12} />
+                <YAxis allowDecimals={false} stroke="hsl(var(--muted-foreground))" fontSize={12} />
+                <Tooltip contentStyle={{ background: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: 8 }} />
+                <Bar dataKey="total" fill="hsl(var(--accent))" radius={[4,4,0,0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </CardContent>
+        </Card>
+      </div>
+
+      <Card>
+        <CardHeader><CardTitle>n8n · Operações por tipo</CardTitle></CardHeader>
+        <CardContent className="h-72">
+          {n8nActions.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Sem logs de workflows n8n no período.</p>
+          ) : (
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={n8nActions} layout="vertical">
+                <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                <XAxis type="number" allowDecimals={false} stroke="hsl(var(--muted-foreground))" fontSize={12} />
+                <YAxis type="category" dataKey="action" stroke="hsl(var(--muted-foreground))" fontSize={12} width={110} />
+                <Tooltip contentStyle={{ background: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: 8 }} />
+                <Bar dataKey="sucesso" stackId="a" fill="hsl(var(--success))" radius={[0,0,0,0]} />
+                <Bar dataKey="erros" stackId="a" fill="hsl(var(--destructive))" radius={[0,4,4,0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          )}
+        </CardContent>
+      </Card>
+
       <Card>
         <CardHeader><CardTitle>Performance por regra</CardTitle></CardHeader>
         <CardContent className="h-72">
