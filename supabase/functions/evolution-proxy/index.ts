@@ -119,7 +119,12 @@ Deno.serve(async (req) => {
       const r = await fetch(`${baseUrl}/instance/connectionState/${encodeURIComponent(instance.instance_name)}`, { headers });
       const data = await r.json().catch(() => ({}));
       const state: string = data?.instance?.state ?? data?.state ?? "unknown";
-      const mapped = normalizeInstanceStatus(state);
+      let mapped = normalizeInstanceStatus(state);
+      if (!r.ok || mapped === "disconnected") {
+        const listed = await fetchServerInstances(baseUrl, headers).catch(() => null);
+        const current = listed?.arr?.find((it: any) => getInstanceName(it) === instance.instance_name);
+        if (current) mapped = normalizeInstanceStatus(getInstanceStatus(current));
+      }
       const patch: Record<string, unknown> = { status: mapped, last_seen_at: new Date().toISOString() };
       if (mapped === "connected") { patch.qr_code = null; patch.qr_updated_at = null; }
       await admin.from("evolution_instances").update(patch).eq("id", instance.id);
@@ -145,14 +150,12 @@ Deno.serve(async (req) => {
 
     if (action === "fetchInstances") {
       // Lists ALL instances on the Evolution API server (not just the ones we configured).
-      const r = await fetch(`${baseUrl}/instance/fetchInstances`, { headers });
-      const data = await r.json().catch(() => ([]));
-      const arr = Array.isArray(data) ? data : (Array.isArray(data?.instances) ? data.instances : []);
+      const { data, arr } = await fetchServerInstances(baseUrl, headers);
       const items = arr.map((it: any) => {
         const inst = it?.instance ?? it;
-        const rawStatus = inst?.status ?? inst?.state ?? inst?.connectionStatus ?? "unknown";
+        const rawStatus = getInstanceStatus(it);
         return {
-          instance_name: inst?.instanceName ?? inst?.name ?? null,
+          instance_name: getInstanceName(it),
           status: normalizeInstanceStatus(rawStatus),
           owner: inst?.owner ?? inst?.ownerJid ?? null,
           profile_name: inst?.profileName ?? inst?.profile_name ?? null,
