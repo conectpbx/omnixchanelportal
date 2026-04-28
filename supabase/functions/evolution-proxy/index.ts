@@ -7,9 +7,26 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 function normalizeInstanceStatus(raw: unknown) {
   const value = String(raw ?? "unknown").toLowerCase();
-  if (["open", "connected", "online"].includes(value)) return "connected";
-  if (["connecting", "qrcode", "qr", "pairing"].includes(value)) return "connecting";
+  if (["open", "connected", "online", "ready"].includes(value)) return "connected";
+  if (["connecting", "qrcode", "qr", "pairing", "pairingcode", "created"].includes(value)) return "connecting";
   return "disconnected";
+}
+
+function getInstanceName(item: any) {
+  const inst = item?.instance ?? item;
+  return inst?.instanceName ?? inst?.instance_name ?? inst?.name ?? item?.name ?? null;
+}
+
+function getInstanceStatus(item: any) {
+  const inst = item?.instance ?? item;
+  return inst?.status ?? inst?.state ?? inst?.connectionStatus ?? item?.connectionStatus ?? "unknown";
+}
+
+async function fetchServerInstances(baseUrl: string, headers: HeadersInit) {
+  const r = await fetch(`${baseUrl}/instance/fetchInstances`, { headers });
+  const data = await r.json().catch(() => ([]));
+  const arr = Array.isArray(data) ? data : (Array.isArray(data?.instances) ? data.instances : []);
+  return { data, arr };
 }
 
 Deno.serve(async (req) => {
@@ -48,14 +65,12 @@ Deno.serve(async (req) => {
     const baseUrl = baseUrlIn.replace(/\/+$/, "");
     const headers = { apikey: apiKeyIn, "Content-Type": "application/json" };
     try {
-      const r = await fetch(`${baseUrl}/instance/fetchInstances`, { headers });
-      const data = await r.json().catch(() => ([]));
-      const arr = Array.isArray(data) ? data : (Array.isArray(data?.instances) ? data.instances : []);
+      const { data, arr } = await fetchServerInstances(baseUrl, headers);
       const items = arr.map((it: any) => {
         const inst = it?.instance ?? it;
-        const rawStatus = inst?.status ?? inst?.state ?? inst?.connectionStatus ?? "unknown";
+        const rawStatus = getInstanceStatus(it);
         return {
-          instance_name: inst?.instanceName ?? inst?.name ?? null,
+          instance_name: getInstanceName(it),
           status: normalizeInstanceStatus(rawStatus),
           owner: inst?.owner ?? inst?.ownerJid ?? null,
           profile_name: inst?.profileName ?? inst?.profile_name ?? null,
