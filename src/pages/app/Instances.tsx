@@ -280,6 +280,7 @@ export default function Instances() {
         instance_name: s.instance_name,
         base_url: baseUrl,
         api_key: syncApiKey,
+        status: s.status,
         poll_interval_sec: syncPollSec,
       }));
       const { error } = await supabase.from("evolution_instances").insert(rows);
