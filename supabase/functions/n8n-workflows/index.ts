@@ -45,6 +45,15 @@ const updateN8nWorkflow = async (workflowId: string, payload: Record<string, unk
   }
 };
 
+const setN8nWorkflowActive = async (workflowId: string, active: boolean) => {
+  try {
+    return await n8nRequest(`/api/v1/workflows/${workflowId}/${active ? "activate" : "deactivate"}`, { method: "POST" });
+  } catch (error) {
+    console.warn(`Não foi possível ${active ? "ativar" : "desativar"} workflow ${workflowId}:`, error);
+    return null;
+  }
+};
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
   if (req.method !== "POST") return jsonResponse({ error: "method_not_allowed" }, 405);
@@ -111,10 +120,13 @@ Deno.serve(async (req) => {
     let result: any = null;
     if (operation === "sync") {
       const currentPayload = workflow.n8n_payload ?? {};
-      const payload = { ...currentPayload, name: workflow.name, active: workflow.is_active, nodes: currentPayload.nodes ?? [], connections: currentPayload.connections ?? {}, settings: currentPayload.settings ?? {} };
+      const payload = { ...currentPayload, name: workflow.name, nodes: currentPayload.nodes ?? [], connections: currentPayload.connections ?? {}, settings: currentPayload.settings ?? {} };
       result = workflow.n8n_workflow_id
         ? await updateN8nWorkflow(workflow.n8n_workflow_id, payload)
         : await n8nRequest("/api/v1/workflows", { method: "POST", body: JSON.stringify(payload) });
+
+      const syncedWorkflowId = String(result.id ?? workflow.n8n_workflow_id);
+      if (syncedWorkflowId) await setN8nWorkflowActive(syncedWorkflowId, workflow.is_active);
 
       await admin.from("automation_workflows").update({ n8n_workflow_id: String(result.id ?? workflow.n8n_workflow_id), last_synced_at: new Date().toISOString() }).eq("id", workflowId);
     }
