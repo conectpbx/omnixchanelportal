@@ -125,6 +125,24 @@ export default function Reports() {
         <p className="text-muted-foreground mt-1">Últimos 14 dias.</p>
       </div>
 
+      <div className="grid gap-3 md:grid-cols-2">
+        <Select value={instanceFilter} onValueChange={setInstanceFilter}>
+          <SelectTrigger><SelectValue placeholder="Instância" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Todas as instâncias</SelectItem>
+            {instances.map((inst) => <SelectItem key={inst.id} value={inst.id}>{inst.name || inst.instance_name}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        <Select value={conversationFilter} onValueChange={setConversationFilter}>
+          <SelectTrigger><SelectValue placeholder="Tipo de conversa" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Grupos e individuais</SelectItem>
+            <SelectItem value="groups">Somente grupos</SelectItem>
+            <SelectItem value="individual">Somente individuais</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+
       <Card>
         <CardHeader><CardTitle>Mensagens vs Tickets criados</CardTitle></CardHeader>
         <CardContent className="h-72">
