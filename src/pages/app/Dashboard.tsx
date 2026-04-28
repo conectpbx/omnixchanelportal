@@ -3,20 +3,27 @@ import { supabase } from "@/integrations/supabase/client";
 import { useActiveOrg } from "@/hooks/useActiveOrg";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Activity, CheckCircle2, MessageSquare, Workflow, Ticket, AlertTriangle, Smartphone, Cloud, RefreshCw } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 
+type EventLog = { id: string; level: string; action: string; message: string | null; created_at: string };
+type InstanceRow = { id: string; name: string; instance_name: string; status: string; last_polled_at: string | null; last_seen_at: string | null; poll_interval_sec: number };
+type WorkflowRow = { id: string; name: string; is_active: boolean; n8n_workflow_id: string | null; last_synced_at: string | null; updated_at: string };
+type WorkflowLog = { id: string; workflow_id: string | null; action: string; status: string; message: string | null; created_at: string };
+type EvolutionServerInstance = { instance_name?: string; status?: string; profile_picture_url?: string; profile_name?: string; owner?: string; integration?: string };
+
 export default function Dashboard() {
   const { organizationId, organization, role } = useActiveOrg();
   const [loading, setLoading] = useState(true);
   const [kpi, setKpi] = useState({ messages: 0, rules: 0, tickets: 0, errors: 0, workflows: 0, activeWorkflows: 0, n8nExecutions: 0, n8nErrors: 0, n8nSuccessRate: 100, pendingSync: 0 });
-  const [recent, setRecent] = useState<any[]>([]);
-  const [instances, setInstances] = useState<any[]>([]);
-  const [workflowLogs, setWorkflowLogs] = useState<any[]>([]);
-  const [evoInstances, setEvoInstances] = useState<any[] | null>(null);
+  const [recent, setRecent] = useState<EventLog[]>([]);
+  const [instances, setInstances] = useState<InstanceRow[]>([]);
+  const [workflowLogs, setWorkflowLogs] = useState<WorkflowLog[]>([]);
+  const [evoInstances, setEvoInstances] = useState<EvolutionServerInstance[] | null>(null);
   const [evoLoading, setEvoLoading] = useState(false);
   const [evoError, setEvoError] = useState<string | null>(null);
 
@@ -25,7 +32,6 @@ export default function Dashboard() {
     (async () => {
       setLoading(true);
       const since = new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString();
-      const db = supabase as any;
       const [m, r, t, e, recents, inst, workflows, n8nLogs] = await Promise.all([
         supabase.from("evolution_messages").select("*", { count: "exact", head: true }).eq("organization_id", organizationId).gte("created_at", since),
         supabase.from("automation_rules").select("*", { count: "exact", head: true }).eq("organization_id", organizationId).eq("is_active", true),
@@ -33,13 +39,13 @@ export default function Dashboard() {
         supabase.from("event_logs").select("*", { count: "exact", head: true }).eq("organization_id", organizationId).in("level", ["error", "critical"]).gte("created_at", since),
         supabase.from("event_logs").select("*").eq("organization_id", organizationId).order("created_at", { ascending: false }).limit(8),
         supabase.from("evolution_instances").select("id, name, instance_name, status, last_polled_at, last_seen_at, poll_interval_sec").eq("organization_id", organizationId).order("created_at", { ascending: false }),
-        db.from("automation_workflows").select("id, name, is_active, n8n_workflow_id, last_synced_at, updated_at").eq("organization_id", organizationId),
-        db.from("automation_workflow_logs").select("id, workflow_id, action, status, message, created_at").eq("organization_id", organizationId).gte("created_at", since).order("created_at", { ascending: false }).limit(10),
+        supabase.from("automation_workflows").select("id, name, is_active, n8n_workflow_id, last_synced_at, updated_at").eq("organization_id", organizationId),
+        supabase.from("automation_workflow_logs").select("id, workflow_id, action, status, message, created_at").eq("organization_id", organizationId).gte("created_at", since).order("created_at", { ascending: false }).limit(10),
       ]);
-      const workflowRows = workflows.data ?? [];
-      const logRows = n8nLogs.data ?? [];
-      const n8nErrors = logRows.filter((log: any) => log.status === "error").length;
-      const n8nSuccesses = logRows.filter((log: any) => log.status === "success").length;
+      const workflowRows = (workflows.data ?? []) as WorkflowRow[];
+      const logRows = (n8nLogs.data ?? []) as WorkflowLog[];
+      const n8nErrors = logRows.filter((log) => log.status === "error").length;
+      const n8nSuccesses = logRows.filter((log) => log.status === "success").length;
       const n8nTotal = n8nErrors + n8nSuccesses;
       setKpi({
         messages: m.count ?? 0,
@@ -47,11 +53,11 @@ export default function Dashboard() {
         tickets: t.count ?? 0,
         errors: e.count ?? 0,
         workflows: workflowRows.length,
-        activeWorkflows: workflowRows.filter((workflow: any) => workflow.is_active).length,
-        n8nExecutions: logRows.filter((log: any) => log.action === "execute").length,
+        activeWorkflows: workflowRows.filter((workflow) => workflow.is_active).length,
+        n8nExecutions: logRows.filter((log) => log.action === "execute").length,
         n8nErrors,
         n8nSuccessRate: n8nTotal ? Math.round((n8nSuccesses / n8nTotal) * 100) : 100,
-        pendingSync: workflowRows.filter((workflow: any) => !workflow.n8n_workflow_id || !workflow.last_synced_at || new Date(workflow.updated_at) > new Date(workflow.last_synced_at)).length,
+        pendingSync: workflowRows.filter((workflow) => !workflow.n8n_workflow_id || !workflow.last_synced_at || new Date(workflow.updated_at) > new Date(workflow.last_synced_at)).length,
       });
       setRecent(recents.data ?? []);
       setInstances(inst.data ?? []);
@@ -74,8 +80,8 @@ export default function Dashboard() {
       if (error) throw error;
       if (!data?.ok) throw new Error(data?.error ?? "Falha ao consultar Evolution");
       setEvoInstances(data.items ?? []);
-    } catch (e: any) {
-      setEvoError(e?.message ?? "Erro ao buscar instâncias");
+    } catch (e: unknown) {
+      setEvoError(e instanceof Error ? e.message : "Erro ao buscar instâncias");
       toast.error("Falha ao consultar Evolution API");
     } finally {
       setEvoLoading(false);
