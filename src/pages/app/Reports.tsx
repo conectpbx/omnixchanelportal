@@ -12,9 +12,9 @@ type N8nActionSeries = { action: string; sucesso: number; erros: number; total: 
 type WorkflowHealthSeries = { status: string; total: number };
 type WorkflowLog = { workflow_id: string | null; action: string; status: string; created_at: string };
 type WorkflowRow = { id: string; name: string; is_active: boolean; n8n_workflow_id: string | null; last_synced_at: string | null; updated_at: string };
-type MessageRow = { created_at: string; instance_id: string; is_group: boolean };
-type TicketRow = { created_at: string; status: string };
-type RuleExecutionRow = { rule_id: string; matched: boolean; executed_at: string };
+type MessageRow = { id: string; created_at: string; instance_id: string; is_group: boolean };
+type TicketRow = { created_at: string; status: string; message_id: string | null };
+type RuleExecutionRow = { rule_id: string; matched: boolean; executed_at: string; message_id: string | null };
 type RuleRow = { id: string; name: string };
 type InstanceOption = { id: string; name: string; instance_name: string };
 
@@ -33,20 +33,22 @@ export default function Reports() {
     if (!organizationId) return;
     (async () => {
       const since = new Date(Date.now() - 14 * 24 * 3600 * 1000).toISOString();
-      let msgQuery = supabase.from("evolution_messages").select("created_at, instance_id, is_group").eq("organization_id", organizationId).gte("created_at", since);
+      let msgQuery = supabase.from("evolution_messages").select("id, created_at, instance_id, is_group").eq("organization_id", organizationId).gte("created_at", since);
       if (instanceFilter !== "all") msgQuery = msgQuery.eq("instance_id", instanceFilter);
       if (conversationFilter !== "all") msgQuery = msgQuery.eq("is_group", conversationFilter === "groups");
       const [{ data: msgs }, { data: tk }, { data: execs }, { data: workflowLogs }, { data: workflows }, { data: inst }] = await Promise.all([
         msgQuery,
-        supabase.from("zoho_tickets").select("created_at, status").eq("organization_id", organizationId).gte("created_at", since),
-        supabase.from("rule_executions").select("rule_id, matched, executed_at").eq("organization_id", organizationId).gte("executed_at", since),
+        supabase.from("zoho_tickets").select("created_at, status, message_id").eq("organization_id", organizationId).gte("created_at", since),
+        supabase.from("rule_executions").select("rule_id, matched, executed_at, message_id").eq("organization_id", organizationId).gte("executed_at", since),
         supabase.from("automation_workflow_logs").select("workflow_id, action, status, created_at").eq("organization_id", organizationId).gte("created_at", since),
         supabase.from("automation_workflows").select("id, name, is_active, n8n_workflow_id, last_synced_at, updated_at").eq("organization_id", organizationId),
         supabase.from("evolution_instances").select("id, name, instance_name").eq("organization_id", organizationId).order("name", { ascending: true }),
       ]);
       const messageRows = (msgs ?? []) as MessageRow[];
-      const ticketRows = (tk ?? []) as TicketRow[];
-      const executionRows = (execs ?? []) as RuleExecutionRow[];
+      const filteredMessageIds = new Set(messageRows.map((m) => m.id));
+      const hasMessageFilter = instanceFilter !== "all" || conversationFilter !== "all";
+      const ticketRows = ((tk ?? []) as TicketRow[]).filter((t) => !hasMessageFilter || (t.message_id && filteredMessageIds.has(t.message_id)));
+      const executionRows = ((execs ?? []) as RuleExecutionRow[]).filter((e) => !hasMessageFilter || (e.message_id && filteredMessageIds.has(e.message_id)));
       const logRows = (workflowLogs ?? []) as WorkflowLog[];
       const workflowRows = (workflows ?? []) as WorkflowRow[];
       setInstances((inst as InstanceOption[]) ?? []);
