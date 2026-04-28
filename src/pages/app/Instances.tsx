@@ -30,6 +30,12 @@ type Instance = {
   qr_code: string | null;
 };
 
+type InstanceStatus = "connected" | "connecting" | "disconnected" | "error";
+
+function asInstanceStatus(status: string): InstanceStatus {
+  return ["connected", "connecting", "disconnected", "error"].includes(status) ? status as InstanceStatus : "disconnected";
+}
+
 function statusVariant(s: string): "default" | "secondary" | "destructive" | "outline" {
   if (s === "connected") return "default";
   if (s === "connecting") return "secondary";
@@ -280,6 +286,7 @@ export default function Instances() {
         instance_name: s.instance_name,
         base_url: baseUrl,
         api_key: syncApiKey,
+        status: asInstanceStatus(s.status),
         poll_interval_sec: syncPollSec,
       }));
       const { error } = await supabase.from("evolution_instances").insert(rows);

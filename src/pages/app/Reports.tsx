@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useActiveOrg } from "@/hooks/useActiveOrg";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, LineChart, Line } from "recharts";
 
 type DaySeries = { day: string; mensagens: number; tickets: number };
@@ -11,10 +12,11 @@ type N8nActionSeries = { action: string; sucesso: number; erros: number; total: 
 type WorkflowHealthSeries = { status: string; total: number };
 type WorkflowLog = { workflow_id: string | null; action: string; status: string; created_at: string };
 type WorkflowRow = { id: string; name: string; is_active: boolean; n8n_workflow_id: string | null; last_synced_at: string | null; updated_at: string };
-type MessageRow = { created_at: string };
-type TicketRow = { created_at: string; status: string };
-type RuleExecutionRow = { rule_id: string; matched: boolean; executed_at: string };
+type MessageRow = { id: string; created_at: string; instance_id: string; is_group: boolean };
+type TicketRow = { created_at: string; status: string; message_id: string | null };
+type RuleExecutionRow = { rule_id: string; matched: boolean; executed_at: string; message_id: string | null };
 type RuleRow = { id: string; name: string };
+type InstanceOption = { id: string; name: string; instance_name: string };
 
 export default function Reports() {
   const { organizationId } = useActiveOrg();
@@ -23,23 +25,33 @@ export default function Reports() {
   const [n8nSeries, setN8nSeries] = useState<N8nDaySeries[]>([]);
   const [n8nActions, setN8nActions] = useState<N8nActionSeries[]>([]);
   const [workflowHealth, setWorkflowHealth] = useState<WorkflowHealthSeries[]>([]);
+  const [instances, setInstances] = useState<InstanceOption[]>([]);
+  const [instanceFilter, setInstanceFilter] = useState("all");
+  const [conversationFilter, setConversationFilter] = useState("all");
 
   useEffect(() => {
     if (!organizationId) return;
     (async () => {
       const since = new Date(Date.now() - 14 * 24 * 3600 * 1000).toISOString();
-      const [{ data: msgs }, { data: tk }, { data: execs }, { data: workflowLogs }, { data: workflows }] = await Promise.all([
-        supabase.from("evolution_messages").select("created_at").eq("organization_id", organizationId).gte("created_at", since),
-        supabase.from("zoho_tickets").select("created_at, status").eq("organization_id", organizationId).gte("created_at", since),
-        supabase.from("rule_executions").select("rule_id, matched, executed_at").eq("organization_id", organizationId).gte("executed_at", since),
+      let msgQuery = supabase.from("evolution_messages").select("id, created_at, instance_id, is_group").eq("organization_id", organizationId).gte("created_at", since);
+      if (instanceFilter !== "all") msgQuery = msgQuery.eq("instance_id", instanceFilter);
+      if (conversationFilter !== "all") msgQuery = msgQuery.eq("is_group", conversationFilter === "groups");
+      const [{ data: msgs }, { data: tk }, { data: execs }, { data: workflowLogs }, { data: workflows }, { data: inst }] = await Promise.all([
+        msgQuery,
+        supabase.from("zoho_tickets").select("created_at, status, message_id").eq("organization_id", organizationId).gte("created_at", since),
+        supabase.from("rule_executions").select("rule_id, matched, executed_at, message_id").eq("organization_id", organizationId).gte("executed_at", since),
         supabase.from("automation_workflow_logs").select("workflow_id, action, status, created_at").eq("organization_id", organizationId).gte("created_at", since),
         supabase.from("automation_workflows").select("id, name, is_active, n8n_workflow_id, last_synced_at, updated_at").eq("organization_id", organizationId),
+        supabase.from("evolution_instances").select("id, name, instance_name").eq("organization_id", organizationId).order("name", { ascending: true }),
       ]);
       const messageRows = (msgs ?? []) as MessageRow[];
-      const ticketRows = (tk ?? []) as TicketRow[];
-      const executionRows = (execs ?? []) as RuleExecutionRow[];
+      const filteredMessageIds = new Set(messageRows.map((m) => m.id));
+      const hasMessageFilter = instanceFilter !== "all" || conversationFilter !== "all";
+      const ticketRows = ((tk ?? []) as TicketRow[]).filter((t) => !hasMessageFilter || (t.message_id && filteredMessageIds.has(t.message_id)));
+      const executionRows = ((execs ?? []) as RuleExecutionRow[]).filter((e) => !hasMessageFilter || (e.message_id && filteredMessageIds.has(e.message_id)));
       const logRows = (workflowLogs ?? []) as WorkflowLog[];
       const workflowRows = (workflows ?? []) as WorkflowRow[];
+      setInstances((inst as InstanceOption[]) ?? []);
 
       // Aggregate by day
       const days: Record<string, { day: string; mensagens: number; tickets: number }> = {};
@@ -106,13 +118,31 @@ export default function Reports() {
         disparos: rmap.get(r.id)!.matched,
       })));
     })();
-  }, [organizationId]);
+  }, [organizationId, instanceFilter, conversationFilter]);
 
   return (
     <div className="space-y-6 animate-fade-up">
       <div>
         <h1 className="text-2xl md:text-3xl font-bold tracking-tight">Relatórios</h1>
         <p className="text-muted-foreground mt-1">Últimos 14 dias.</p>
+      </div>
+
+      <div className="grid gap-3 md:grid-cols-2">
+        <Select value={instanceFilter} onValueChange={setInstanceFilter}>
+          <SelectTrigger><SelectValue placeholder="Instância" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Todas as instâncias</SelectItem>
+            {instances.map((inst) => <SelectItem key={inst.id} value={inst.id}>{inst.name || inst.instance_name}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        <Select value={conversationFilter} onValueChange={setConversationFilter}>
+          <SelectTrigger><SelectValue placeholder="Tipo de conversa" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Grupos e individuais</SelectItem>
+            <SelectItem value="groups">Somente grupos</SelectItem>
+            <SelectItem value="individual">Somente individuais</SelectItem>
+          </SelectContent>
+        </Select>
       </div>
 
       <Card>
