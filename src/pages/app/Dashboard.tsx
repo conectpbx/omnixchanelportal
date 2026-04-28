@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useActiveOrg } from "@/hooks/useActiveOrg";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { MessageSquare, Workflow, Ticket, AlertTriangle, Smartphone, Cloud, RefreshCw } from "lucide-react";
+import { Activity, CheckCircle2, MessageSquare, Workflow, Ticket, AlertTriangle, Smartphone, Cloud, RefreshCw } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,9 +12,10 @@ import { toast } from "sonner";
 export default function Dashboard() {
   const { organizationId, organization, role } = useActiveOrg();
   const [loading, setLoading] = useState(true);
-  const [kpi, setKpi] = useState({ messages: 0, rules: 0, tickets: 0, errors: 0 });
+  const [kpi, setKpi] = useState({ messages: 0, rules: 0, tickets: 0, errors: 0, workflows: 0, activeWorkflows: 0, n8nExecutions: 0, n8nErrors: 0, n8nSuccessRate: 100, pendingSync: 0 });
   const [recent, setRecent] = useState<any[]>([]);
   const [instances, setInstances] = useState<any[]>([]);
+  const [workflowLogs, setWorkflowLogs] = useState<any[]>([]);
   const [evoInstances, setEvoInstances] = useState<any[] | null>(null);
   const [evoLoading, setEvoLoading] = useState(false);
   const [evoError, setEvoError] = useState<string | null>(null);
@@ -24,22 +25,37 @@ export default function Dashboard() {
     (async () => {
       setLoading(true);
       const since = new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString();
-      const [m, r, t, e, recents, inst] = await Promise.all([
+      const db = supabase as any;
+      const [m, r, t, e, recents, inst, workflows, n8nLogs] = await Promise.all([
         supabase.from("evolution_messages").select("*", { count: "exact", head: true }).eq("organization_id", organizationId).gte("created_at", since),
         supabase.from("automation_rules").select("*", { count: "exact", head: true }).eq("organization_id", organizationId).eq("is_active", true),
         supabase.from("zoho_tickets").select("*", { count: "exact", head: true }).eq("organization_id", organizationId).gte("created_at", since),
         supabase.from("event_logs").select("*", { count: "exact", head: true }).eq("organization_id", organizationId).in("level", ["error", "critical"]).gte("created_at", since),
         supabase.from("event_logs").select("*").eq("organization_id", organizationId).order("created_at", { ascending: false }).limit(8),
         supabase.from("evolution_instances").select("id, name, instance_name, status, last_polled_at, last_seen_at, poll_interval_sec").eq("organization_id", organizationId).order("created_at", { ascending: false }),
+        db.from("automation_workflows").select("id, name, is_active, n8n_workflow_id, last_synced_at, updated_at").eq("organization_id", organizationId),
+        db.from("automation_workflow_logs").select("id, workflow_id, action, status, message, created_at").eq("organization_id", organizationId).gte("created_at", since).order("created_at", { ascending: false }).limit(10),
       ]);
+      const workflowRows = workflows.data ?? [];
+      const logRows = n8nLogs.data ?? [];
+      const n8nErrors = logRows.filter((log: any) => log.status === "error").length;
+      const n8nSuccesses = logRows.filter((log: any) => log.status === "success").length;
+      const n8nTotal = n8nErrors + n8nSuccesses;
       setKpi({
         messages: m.count ?? 0,
         rules: r.count ?? 0,
         tickets: t.count ?? 0,
         errors: e.count ?? 0,
+        workflows: workflowRows.length,
+        activeWorkflows: workflowRows.filter((workflow: any) => workflow.is_active).length,
+        n8nExecutions: logRows.filter((log: any) => log.action === "execute").length,
+        n8nErrors,
+        n8nSuccessRate: n8nTotal ? Math.round((n8nSuccesses / n8nTotal) * 100) : 100,
+        pendingSync: workflowRows.filter((workflow: any) => !workflow.n8n_workflow_id || !workflow.last_synced_at || new Date(workflow.updated_at) > new Date(workflow.last_synced_at)).length,
       });
       setRecent(recents.data ?? []);
       setInstances(inst.data ?? []);
+      setWorkflowLogs(logRows);
       setLoading(false);
     })();
   }, [organizationId]);
