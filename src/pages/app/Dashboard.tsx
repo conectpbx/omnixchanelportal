@@ -105,10 +105,44 @@ export default function Dashboard() {
 
       <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-4">
         <KpiCard icon={MessageSquare} label="Mensagens (7d)" value={kpi.messages} loading={loading} />
-        <KpiCard icon={Workflow} label="Regras ativas" value={kpi.rules} loading={loading} />
+        <KpiCard icon={Workflow} label="Workflows n8n ativos" value={`${kpi.activeWorkflows}/${kpi.workflows}`} loading={loading} />
         <KpiCard icon={Ticket} label="Tickets criados (7d)" value={kpi.tickets} loading={loading} />
-        <KpiCard icon={AlertTriangle} label="Erros (7d)" value={kpi.errors} loading={loading} variant={kpi.errors > 0 ? "warning" : "default"} />
+        <KpiCard icon={AlertTriangle} label="Erros n8n (7d)" value={kpi.n8nErrors} loading={loading} variant={kpi.n8nErrors > 0 ? "warning" : "default"} />
       </div>
+
+      <div className="grid lg:grid-cols-3 gap-4">
+        <KpiCard icon={CheckCircle2} label="Sucesso n8n (7d)" value={`${kpi.n8nSuccessRate}%`} loading={loading} />
+        <KpiCard icon={Activity} label="Execuções n8n (7d)" value={kpi.n8nExecutions} loading={loading} />
+        <KpiCard icon={RefreshCw} label="Sync pendente" value={kpi.pendingSync} loading={loading} variant={kpi.pendingSync > 0 ? "warning" : "default"} />
+      </div>
+
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between">
+          <CardTitle className="flex items-center gap-2"><Workflow className="h-4 w-4" /> Saúde dos workflows n8n</CardTitle>
+          <Link to="/app/rules" className="text-xs text-primary hover:underline">Gerenciar →</Link>
+        </CardHeader>
+        <CardContent>
+          {loading ? (
+            <div className="space-y-2">{Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-10 w-full" />)}</div>
+          ) : workflowLogs.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Sem atividade n8n registrada nos últimos 7 dias.</p>
+          ) : (
+            <ul className="divide-y">
+              {workflowLogs.slice(0, 6).map((log) => (
+                <li key={log.id} className="py-3 flex items-start gap-3">
+                  <span className={`mt-1 h-2.5 w-2.5 rounded-full ${log.status === "error" ? "bg-destructive" : log.status === "warning" ? "bg-warning" : "bg-success"}`} />
+                  <div className="flex-1 min-w-0">
+                    <div className="text-sm font-medium capitalize">{log.action}</div>
+                    <div className="text-xs text-muted-foreground truncate">{log.message ?? "Operação registrada no n8n"}</div>
+                  </div>
+                  <Badge variant={log.status === "error" ? "destructive" : "secondary"}>{log.status}</Badge>
+                  <div className="text-xs text-muted-foreground whitespace-nowrap">{new Date(log.created_at).toLocaleString("pt-BR")}</div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader className="flex flex-row items-center justify-between">
