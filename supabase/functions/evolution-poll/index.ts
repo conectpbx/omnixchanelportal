@@ -21,9 +21,32 @@ type Instance = {
 
 function normalizeInstanceStatus(raw: unknown) {
   const value = String(raw ?? "unknown").toLowerCase();
-  if (["open", "connected", "online"].includes(value)) return "connected";
-  if (["connecting", "qrcode", "qr", "pairing"].includes(value)) return "connecting";
+  if (["open", "connected", "online", "ready"].includes(value)) return "connected";
+  if (["connecting", "qrcode", "qr", "pairing", "pairingcode", "created"].includes(value)) return "connecting";
   return "disconnected";
+}
+
+async function getConnectionState(baseUrl: string, instanceName: string, headers: HeadersInit) {
+  const sr = await fetch(`${baseUrl}/instance/connectionState/${encodeURIComponent(instanceName)}`, { headers });
+  const sd = await sr.json().catch(() => ({}));
+  let raw: string = sd?.instance?.state ?? sd?.state ?? "unknown";
+  let mapped = normalizeInstanceStatus(raw);
+  if (!sr.ok || mapped === "disconnected") {
+    const fr = await fetch(`${baseUrl}/instance/fetchInstances`, { headers }).catch(() => null);
+    const fd = await fr?.json().catch(() => ([]));
+    const arr = Array.isArray(fd) ? fd : (Array.isArray(fd?.instances) ? fd.instances : []);
+    const current = arr.find((it: any) => {
+      const inst = it?.instance ?? it;
+      const name = inst?.instanceName ?? inst?.instance_name ?? inst?.name ?? it?.name;
+      return name === instanceName;
+    });
+    if (current) {
+      const inst = current?.instance ?? current;
+      raw = inst?.status ?? inst?.state ?? inst?.connectionStatus ?? current?.connectionStatus ?? raw;
+      mapped = normalizeInstanceStatus(raw);
+    }
+  }
+  return mapped;
 }
 
 async function pollInstance(admin: ReturnType<typeof serviceClient>, inst: Instance) {
@@ -32,10 +55,7 @@ async function pollInstance(admin: ReturnType<typeof serviceClient>, inst: Insta
 
   // 1) Refresh connection state
   try {
-    const sr = await fetch(`${baseUrl}/instance/connectionState/${encodeURIComponent(inst.instance_name)}`, { headers });
-    const sd = await sr.json().catch(() => ({}));
-    const raw: string = sd?.instance?.state ?? sd?.state ?? "unknown";
-    const mapped = normalizeInstanceStatus(raw);
+    const mapped = await getConnectionState(baseUrl, inst.instance_name, headers);
     const patch: Record<string, unknown> = { status: mapped, last_seen_at: new Date().toISOString() };
     if (mapped === "connected") { patch.qr_code = null; patch.qr_updated_at = null; }
     await admin.from("evolution_instances").update(patch).eq("id", inst.id);
