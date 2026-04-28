@@ -283,7 +283,7 @@ export default function Dashboard() {
   );
 }
 
-function KpiCard({ icon: Icon, label, value, loading, variant = "default" }: any) {
+function KpiCard({ icon: Icon, label, value, loading, variant = "default" }: { icon: LucideIcon; label: string; value: number | string; loading: boolean; variant?: "default" | "warning" }) {
   return (
     <Card>
       <CardContent className="p-5 flex items-center gap-4">
