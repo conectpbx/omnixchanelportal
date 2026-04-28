@@ -2,21 +2,27 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useActiveOrg } from "@/hooks/useActiveOrg";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
+import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, LineChart, Line } from "recharts";
 
 export default function Reports() {
   const { organizationId } = useActiveOrg();
   const [series, setSeries] = useState<any[]>([]);
   const [byRule, setByRule] = useState<any[]>([]);
+  const [n8nSeries, setN8nSeries] = useState<any[]>([]);
+  const [n8nActions, setN8nActions] = useState<any[]>([]);
+  const [workflowHealth, setWorkflowHealth] = useState<any[]>([]);
 
   useEffect(() => {
     if (!organizationId) return;
     (async () => {
       const since = new Date(Date.now() - 14 * 24 * 3600 * 1000).toISOString();
-      const [{ data: msgs }, { data: tk }, { data: execs }] = await Promise.all([
+      const db = supabase as any;
+      const [{ data: msgs }, { data: tk }, { data: execs }, { data: workflowLogs }, { data: workflows }] = await Promise.all([
         supabase.from("evolution_messages").select("created_at").eq("organization_id", organizationId).gte("created_at", since),
         supabase.from("zoho_tickets").select("created_at, status").eq("organization_id", organizationId).gte("created_at", since),
         supabase.from("rule_executions").select("rule_id, matched, executed_at").eq("organization_id", organizationId).gte("executed_at", since),
+        db.from("automation_workflow_logs").select("workflow_id, action, status, created_at").eq("organization_id", organizationId).gte("created_at", since),
+        db.from("automation_workflows").select("id, name, is_active, n8n_workflow_id, last_synced_at, updated_at").eq("organization_id", organizationId),
       ]);
 
       // Aggregate by day
@@ -35,6 +41,36 @@ export default function Reports() {
         if (days[k]) days[k].tickets++;
       });
       setSeries(Object.values(days));
+
+      const n8nDays: Record<string, { day: string; sucesso: number; erros: number; execucoes: number; syncs: number }> = {};
+      for (let i = 13; i >= 0; i--) {
+        const d = new Date(); d.setDate(d.getDate() - i);
+        const key = d.toISOString().slice(0, 10);
+        n8nDays[key] = { day: key.slice(5), sucesso: 0, erros: 0, execucoes: 0, syncs: 0 };
+      }
+      const actionMap = new Map<string, { action: string; sucesso: number; erros: number; total: number }>();
+      (workflowLogs ?? []).forEach((log: any) => {
+        const k = (log.created_at as string).slice(0, 10);
+        if (n8nDays[k]) {
+          if (log.status === "error") n8nDays[k].erros++;
+          if (log.status === "success") n8nDays[k].sucesso++;
+          if (log.action === "execute") n8nDays[k].execucoes++;
+          if (log.action === "sync" || log.action === "import") n8nDays[k].syncs++;
+        }
+        const current = actionMap.get(log.action) ?? { action: log.action, sucesso: 0, erros: 0, total: 0 };
+        current.total++;
+        if (log.status === "error") current.erros++;
+        if (log.status === "success") current.sucesso++;
+        actionMap.set(log.action, current);
+      });
+      setN8nSeries(Object.values(n8nDays));
+      setN8nActions(Array.from(actionMap.values()).sort((a, b) => b.total - a.total));
+      setWorkflowHealth([
+        { status: "Ativos", total: (workflows ?? []).filter((w: any) => w.is_active).length },
+        { status: "Inativos", total: (workflows ?? []).filter((w: any) => !w.is_active).length },
+        { status: "Sincronizados", total: (workflows ?? []).filter((w: any) => w.n8n_workflow_id && w.last_synced_at && new Date(w.last_synced_at) >= new Date(w.updated_at)).length },
+        { status: "Pendentes", total: (workflows ?? []).filter((w: any) => !w.n8n_workflow_id || !w.last_synced_at || new Date(w.updated_at) > new Date(w.last_synced_at)).length },
+      ]);
 
       // By rule
       const rmap = new Map<string, { matched: number; total: number }>();
