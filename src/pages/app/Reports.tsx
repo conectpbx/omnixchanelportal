@@ -4,26 +4,42 @@ import { useActiveOrg } from "@/hooks/useActiveOrg";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, LineChart, Line } from "recharts";
 
+type DaySeries = { day: string; mensagens: number; tickets: number };
+type RuleSeries = { name: string; execucoes: number; disparos: number };
+type N8nDaySeries = { day: string; sucesso: number; erros: number; execucoes: number; syncs: number };
+type N8nActionSeries = { action: string; sucesso: number; erros: number; total: number };
+type WorkflowHealthSeries = { status: string; total: number };
+type WorkflowLog = { workflow_id: string | null; action: string; status: string; created_at: string };
+type WorkflowRow = { id: string; name: string; is_active: boolean; n8n_workflow_id: string | null; last_synced_at: string | null; updated_at: string };
+type MessageRow = { created_at: string };
+type TicketRow = { created_at: string; status: string };
+type RuleExecutionRow = { rule_id: string; matched: boolean; executed_at: string };
+type RuleRow = { id: string; name: string };
+
 export default function Reports() {
   const { organizationId } = useActiveOrg();
-  const [series, setSeries] = useState<any[]>([]);
-  const [byRule, setByRule] = useState<any[]>([]);
-  const [n8nSeries, setN8nSeries] = useState<any[]>([]);
-  const [n8nActions, setN8nActions] = useState<any[]>([]);
-  const [workflowHealth, setWorkflowHealth] = useState<any[]>([]);
+  const [series, setSeries] = useState<DaySeries[]>([]);
+  const [byRule, setByRule] = useState<RuleSeries[]>([]);
+  const [n8nSeries, setN8nSeries] = useState<N8nDaySeries[]>([]);
+  const [n8nActions, setN8nActions] = useState<N8nActionSeries[]>([]);
+  const [workflowHealth, setWorkflowHealth] = useState<WorkflowHealthSeries[]>([]);
 
   useEffect(() => {
     if (!organizationId) return;
     (async () => {
       const since = new Date(Date.now() - 14 * 24 * 3600 * 1000).toISOString();
-      const db = supabase as any;
       const [{ data: msgs }, { data: tk }, { data: execs }, { data: workflowLogs }, { data: workflows }] = await Promise.all([
         supabase.from("evolution_messages").select("created_at").eq("organization_id", organizationId).gte("created_at", since),
         supabase.from("zoho_tickets").select("created_at, status").eq("organization_id", organizationId).gte("created_at", since),
         supabase.from("rule_executions").select("rule_id, matched, executed_at").eq("organization_id", organizationId).gte("executed_at", since),
-        db.from("automation_workflow_logs").select("workflow_id, action, status, created_at").eq("organization_id", organizationId).gte("created_at", since),
-        db.from("automation_workflows").select("id, name, is_active, n8n_workflow_id, last_synced_at, updated_at").eq("organization_id", organizationId),
+        supabase.from("automation_workflow_logs").select("workflow_id, action, status, created_at").eq("organization_id", organizationId).gte("created_at", since),
+        supabase.from("automation_workflows").select("id, name, is_active, n8n_workflow_id, last_synced_at, updated_at").eq("organization_id", organizationId),
       ]);
+      const messageRows = (msgs ?? []) as MessageRow[];
+      const ticketRows = (tk ?? []) as TicketRow[];
+      const executionRows = (execs ?? []) as RuleExecutionRow[];
+      const logRows = (workflowLogs ?? []) as WorkflowLog[];
+      const workflowRows = (workflows ?? []) as WorkflowRow[];
 
       // Aggregate by day
       const days: Record<string, { day: string; mensagens: number; tickets: number }> = {};
@@ -32,11 +48,11 @@ export default function Reports() {
         const key = d.toISOString().slice(0, 10);
         days[key] = { day: key.slice(5), mensagens: 0, tickets: 0 };
       }
-      (msgs ?? []).forEach((m: any) => {
+      messageRows.forEach((m) => {
         const k = (m.created_at as string).slice(0, 10);
         if (days[k]) days[k].mensagens++;
       });
-      (tk ?? []).forEach((t: any) => {
+      ticketRows.forEach((t) => {
         const k = (t.created_at as string).slice(0, 10);
         if (days[k]) days[k].tickets++;
       });
@@ -49,7 +65,7 @@ export default function Reports() {
         n8nDays[key] = { day: key.slice(5), sucesso: 0, erros: 0, execucoes: 0, syncs: 0 };
       }
       const actionMap = new Map<string, { action: string; sucesso: number; erros: number; total: number }>();
-      (workflowLogs ?? []).forEach((log: any) => {
+      logRows.forEach((log) => {
         const k = (log.created_at as string).slice(0, 10);
         if (n8nDays[k]) {
           if (log.status === "error") n8nDays[k].erros++;
@@ -66,15 +82,15 @@ export default function Reports() {
       setN8nSeries(Object.values(n8nDays));
       setN8nActions(Array.from(actionMap.values()).sort((a, b) => b.total - a.total));
       setWorkflowHealth([
-        { status: "Ativos", total: (workflows ?? []).filter((w: any) => w.is_active).length },
-        { status: "Inativos", total: (workflows ?? []).filter((w: any) => !w.is_active).length },
-        { status: "Sincronizados", total: (workflows ?? []).filter((w: any) => w.n8n_workflow_id && w.last_synced_at && new Date(w.last_synced_at) >= new Date(w.updated_at)).length },
-        { status: "Pendentes", total: (workflows ?? []).filter((w: any) => !w.n8n_workflow_id || !w.last_synced_at || new Date(w.updated_at) > new Date(w.last_synced_at)).length },
+        { status: "Ativos", total: workflowRows.filter((w) => w.is_active).length },
+        { status: "Inativos", total: workflowRows.filter((w) => !w.is_active).length },
+        { status: "Sincronizados", total: workflowRows.filter((w) => w.n8n_workflow_id && w.last_synced_at && new Date(w.last_synced_at) >= new Date(w.updated_at)).length },
+        { status: "Pendentes", total: workflowRows.filter((w) => !w.n8n_workflow_id || !w.last_synced_at || new Date(w.updated_at) > new Date(w.last_synced_at)).length },
       ]);
 
       // By rule
       const rmap = new Map<string, { matched: number; total: number }>();
-      (execs ?? []).forEach((e: any) => {
+      executionRows.forEach((e) => {
         const cur = rmap.get(e.rule_id) ?? { matched: 0, total: 0 };
         cur.total++;
         if (e.matched) cur.matched++;
@@ -82,9 +98,9 @@ export default function Reports() {
       });
       const ruleIds = Array.from(rmap.keys());
       const rules = ruleIds.length
-        ? (await supabase.from("automation_rules").select("id, name").in("id", ruleIds)).data ?? []
+        ? ((await supabase.from("automation_rules").select("id, name").in("id", ruleIds)).data ?? []) as RuleRow[]
         : [];
-      setByRule(rules.map((r: any) => ({
+      setByRule(rules.map((r) => ({
         name: r.name,
         execucoes: rmap.get(r.id)!.total,
         disparos: rmap.get(r.id)!.matched,
