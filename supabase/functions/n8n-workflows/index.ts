@@ -35,6 +35,16 @@ const n8nRequest = async (path: string, init: RequestInit = {}) => {
   return data;
 };
 
+const updateN8nWorkflow = async (workflowId: string, payload: Record<string, unknown>) => {
+  try {
+    return await n8nRequest(`/api/v1/workflows/${workflowId}`, { method: "PUT", body: JSON.stringify(payload) });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Erro desconhecido";
+    if (!message.includes("405")) throw error;
+    return await n8nRequest(`/api/v1/workflows/${workflowId}`, { method: "PATCH", body: JSON.stringify(payload) });
+  }
+};
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
   if (req.method !== "POST") return jsonResponse({ error: "method_not_allowed" }, 405);
@@ -102,7 +112,7 @@ Deno.serve(async (req) => {
     if (operation === "sync") {
       const payload = { ...workflow.n8n_payload, name: workflow.name, active: workflow.is_active };
       result = workflow.n8n_workflow_id
-        ? await n8nRequest(`/api/v1/workflows/${workflow.n8n_workflow_id}`, { method: "PATCH", body: JSON.stringify(payload) })
+        ? await updateN8nWorkflow(workflow.n8n_workflow_id, payload)
         : await n8nRequest("/api/v1/workflows", { method: "POST", body: JSON.stringify(payload) });
 
       await admin.from("automation_workflows").update({ n8n_workflow_id: String(result.id ?? workflow.n8n_workflow_id), last_synced_at: new Date().toISOString() }).eq("id", workflowId);
