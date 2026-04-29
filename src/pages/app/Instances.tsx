@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { invokeEdgeFunction } from "@/lib/edge-functions";
 import { useActiveOrg } from "@/hooks/useActiveOrg";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -31,6 +32,15 @@ type Instance = {
 };
 
 type InstanceStatus = "connected" | "connecting" | "disconnected" | "error";
+type ServerInstance = { instance_name: string; status: string; owner?: string | null; profile_name?: string | null };
+type EvolutionProxyResponse = {
+  ok?: boolean;
+  error?: string;
+  qr?: string | null;
+  state?: string;
+  raw?: unknown;
+  items?: ServerInstance[];
+};
 
 function asInstanceStatus(status: string): InstanceStatus {
   return ["connected", "connecting", "disconnected", "error"].includes(status) ? status as InstanceStatus : "disconnected";
@@ -62,7 +72,7 @@ export default function Instances() {
   // Import / sync existing instances from an Evolution server
   const [syncOpen, setSyncOpen] = useState(false);
   const [syncLoading, setSyncLoading] = useState(false);
-  const [serverItems, setServerItems] = useState<Array<{ instance_name: string; status: string; owner?: string | null; profile_name?: string | null }>>([]);
+  const [serverItems, setServerItems] = useState<ServerInstance[]>([]);
   const [syncBaseUrl, setSyncBaseUrl] = useState("");
   const [syncApiKey, setSyncApiKey] = useState("");
   const [syncPollSec, setSyncPollSec] = useState(30);
@@ -86,7 +96,10 @@ export default function Instances() {
     if (!organizationId) return;
     const ch = supabase.channel(`inst:${organizationId}`)
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "evolution_instances", filter: `organization_id=eq.${organizationId}` },
-        (p) => setItems((prev) => prev.map((it) => it.id === (p.new as any).id ? { ...it, ...(p.new as any) } : it)))
+        (p) => {
+          const updated = p.new as Partial<Instance> & { id: string };
+          setItems((prev) => prev.map((it) => it.id === updated.id ? { ...it, ...updated } : it));
+        })
       .subscribe();
     return () => { supabase.removeChannel(ch); };
   }, [organizationId]);
@@ -126,12 +139,11 @@ export default function Instances() {
   };
 
   const callProxy = async (instance_id: string, action: "connect" | "state" | "logout" | "restart") => {
-    const { data, error } = await supabase.functions.invoke("evolution-proxy", {
+    const data = await invokeEdgeFunction<EvolutionProxyResponse>("evolution-proxy", {
       body: { instance_id, action },
     });
-    if (error) throw new Error(error.message);
-    if ((data as any)?.error) throw new Error((data as any).error);
-    return data as any;
+    if (data.error) throw new Error(data.error);
+    return data;
   };
 
   const stopPoll = () => {
@@ -220,12 +232,11 @@ export default function Instances() {
     if (existing) {
       setSyncLoading(true);
       try {
-        const { data, error } = await supabase.functions.invoke("evolution-proxy", {
+        const data = await invokeEdgeFunction<EvolutionProxyResponse>("evolution-proxy", {
           body: { instance_id: existing.id, action: "fetchInstances" },
         });
-        if (error) throw new Error(error.message);
-        if ((data as any)?.error) throw new Error((data as any).error);
-        setServerItems(((data as any).items ?? []) as any);
+        if (data.error) throw new Error(data.error);
+        setServerItems(data.items ?? []);
       } catch (e) {
         toast.message("Informe Base URL e API Key para listar instâncias do servidor.");
       } finally {
@@ -239,7 +250,7 @@ export default function Instances() {
     if (!syncBaseUrl || !syncApiKey) return toast.error("Informe Base URL e API Key");
     setSyncLoading(true);
     try {
-      const { data, error } = await supabase.functions.invoke("evolution-proxy", {
+      const data = await invokeEdgeFunction<EvolutionProxyResponse>("evolution-proxy", {
         body: {
           action: "fetchInstancesAdHoc",
           organization_id: organizationId,
@@ -247,12 +258,11 @@ export default function Instances() {
           api_key: syncApiKey,
         },
       });
-      if (error) throw new Error(error.message);
-      if ((data as any)?.error) throw new Error((data as any).error);
-      setServerItems(((data as any).items ?? []) as any);
+      if (data.error) throw new Error(data.error);
+      setServerItems(data.items ?? []);
       const existing = new Set(items.map((i) => i.instance_name));
       const preSel: Record<string, boolean> = {};
-      ((data as any).items ?? []).forEach((it: any) => { if (!existing.has(it.instance_name)) preSel[it.instance_name] = true; });
+      (data.items ?? []).forEach((it) => { if (!existing.has(it.instance_name)) preSel[it.instance_name] = true; });
       setSelected(preSel);
     } catch (e) {
       toast.error((e as Error).message);

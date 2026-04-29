@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { invokeEdgeFunction } from "@/lib/edge-functions";
 import { useActiveOrg } from "@/hooks/useActiveOrg";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Activity, CheckCircle2, MessageSquare, Workflow, Ticket, AlertTriangle, Smartphone, Cloud, RefreshCw } from "lucide-react";
@@ -74,10 +75,9 @@ export default function Dashboard() {
     setEvoLoading(true);
     setEvoError(null);
     try {
-      const { data, error } = await supabase.functions.invoke("evolution-proxy", {
+      const data = await invokeEdgeFunction<{ ok?: boolean; error?: string; items?: EvolutionServerInstance[] }>("evolution-proxy", {
         body: { instance_id: instances[0].id, action: "fetchInstances" },
       });
-      if (error) throw error;
       if (!data?.ok) throw new Error(data?.error ?? "Falha ao consultar Evolution");
       setEvoInstances(data.items ?? []);
     } catch (e: unknown) {
