@@ -139,11 +139,11 @@ export default function Instances() {
   };
 
   const callProxy = async (instance_id: string, action: "connect" | "state" | "logout" | "restart") => {
-    const data = await invokeEdgeFunction<any>("evolution-proxy", {
+    const data = await invokeEdgeFunction<EvolutionProxyResponse>("evolution-proxy", {
       body: { instance_id, action },
     });
-    if ((data as any)?.error) throw new Error((data as any).error);
-    return data as any;
+    if (data.error) throw new Error(data.error);
+    return data;
   };
 
   const stopPoll = () => {
@@ -232,11 +232,11 @@ export default function Instances() {
     if (existing) {
       setSyncLoading(true);
       try {
-        const data = await invokeEdgeFunction<any>("evolution-proxy", {
+        const data = await invokeEdgeFunction<EvolutionProxyResponse>("evolution-proxy", {
           body: { instance_id: existing.id, action: "fetchInstances" },
         });
-        if ((data as any)?.error) throw new Error((data as any).error);
-        setServerItems(((data as any).items ?? []) as any);
+        if (data.error) throw new Error(data.error);
+        setServerItems(data.items ?? []);
       } catch (e) {
         toast.message("Informe Base URL e API Key para listar instâncias do servidor.");
       } finally {
@@ -250,7 +250,7 @@ export default function Instances() {
     if (!syncBaseUrl || !syncApiKey) return toast.error("Informe Base URL e API Key");
     setSyncLoading(true);
     try {
-      const data = await invokeEdgeFunction<any>("evolution-proxy", {
+      const data = await invokeEdgeFunction<EvolutionProxyResponse>("evolution-proxy", {
         body: {
           action: "fetchInstancesAdHoc",
           organization_id: organizationId,
@@ -258,11 +258,11 @@ export default function Instances() {
           api_key: syncApiKey,
         },
       });
-      if ((data as any)?.error) throw new Error((data as any).error);
-      setServerItems(((data as any).items ?? []) as any);
+      if (data.error) throw new Error(data.error);
+      setServerItems(data.items ?? []);
       const existing = new Set(items.map((i) => i.instance_name));
       const preSel: Record<string, boolean> = {};
-      ((data as any).items ?? []).forEach((it: any) => { if (!existing.has(it.instance_name)) preSel[it.instance_name] = true; });
+      (data.items ?? []).forEach((it) => { if (!existing.has(it.instance_name)) preSel[it.instance_name] = true; });
       setSelected(preSel);
     } catch (e) {
       toast.error((e as Error).message);
