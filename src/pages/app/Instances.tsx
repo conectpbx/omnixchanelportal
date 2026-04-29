@@ -32,6 +32,15 @@ type Instance = {
 };
 
 type InstanceStatus = "connected" | "connecting" | "disconnected" | "error";
+type ServerInstance = { instance_name: string; status: string; owner?: string | null; profile_name?: string | null };
+type EvolutionProxyResponse = {
+  ok?: boolean;
+  error?: string;
+  qr?: string | null;
+  state?: string;
+  raw?: unknown;
+  items?: ServerInstance[];
+};
 
 function asInstanceStatus(status: string): InstanceStatus {
   return ["connected", "connecting", "disconnected", "error"].includes(status) ? status as InstanceStatus : "disconnected";
@@ -63,7 +72,7 @@ export default function Instances() {
   // Import / sync existing instances from an Evolution server
   const [syncOpen, setSyncOpen] = useState(false);
   const [syncLoading, setSyncLoading] = useState(false);
-  const [serverItems, setServerItems] = useState<Array<{ instance_name: string; status: string; owner?: string | null; profile_name?: string | null }>>([]);
+  const [serverItems, setServerItems] = useState<ServerInstance[]>([]);
   const [syncBaseUrl, setSyncBaseUrl] = useState("");
   const [syncApiKey, setSyncApiKey] = useState("");
   const [syncPollSec, setSyncPollSec] = useState(30);
@@ -87,7 +96,10 @@ export default function Instances() {
     if (!organizationId) return;
     const ch = supabase.channel(`inst:${organizationId}`)
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "evolution_instances", filter: `organization_id=eq.${organizationId}` },
-        (p) => setItems((prev) => prev.map((it) => it.id === (p.new as any).id ? { ...it, ...(p.new as any) } : it)))
+        (p) => {
+          const updated = p.new as Partial<Instance> & { id: string };
+          setItems((prev) => prev.map((it) => it.id === updated.id ? { ...it, ...updated } : it));
+        })
       .subscribe();
     return () => { supabase.removeChannel(ch); };
   }, [organizationId]);
