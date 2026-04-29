@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { invokeEdgeFunction } from "@/lib/edge-functions";
 import { useActiveOrg } from "@/hooks/useActiveOrg";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -126,10 +127,9 @@ export default function Instances() {
   };
 
   const callProxy = async (instance_id: string, action: "connect" | "state" | "logout" | "restart") => {
-    const { data, error } = await supabase.functions.invoke("evolution-proxy", {
+    const data = await invokeEdgeFunction<any>("evolution-proxy", {
       body: { instance_id, action },
     });
-    if (error) throw new Error(error.message);
     if ((data as any)?.error) throw new Error((data as any).error);
     return data as any;
   };
@@ -220,10 +220,9 @@ export default function Instances() {
     if (existing) {
       setSyncLoading(true);
       try {
-        const { data, error } = await supabase.functions.invoke("evolution-proxy", {
+        const data = await invokeEdgeFunction<any>("evolution-proxy", {
           body: { instance_id: existing.id, action: "fetchInstances" },
         });
-        if (error) throw new Error(error.message);
         if ((data as any)?.error) throw new Error((data as any).error);
         setServerItems(((data as any).items ?? []) as any);
       } catch (e) {
@@ -239,7 +238,7 @@ export default function Instances() {
     if (!syncBaseUrl || !syncApiKey) return toast.error("Informe Base URL e API Key");
     setSyncLoading(true);
     try {
-      const { data, error } = await supabase.functions.invoke("evolution-proxy", {
+      const data = await invokeEdgeFunction<any>("evolution-proxy", {
         body: {
           action: "fetchInstancesAdHoc",
           organization_id: organizationId,
@@ -247,7 +246,6 @@ export default function Instances() {
           api_key: syncApiKey,
         },
       });
-      if (error) throw new Error(error.message);
       if ((data as any)?.error) throw new Error((data as any).error);
       setServerItems(((data as any).items ?? []) as any);
       const existing = new Set(items.map((i) => i.instance_name));
