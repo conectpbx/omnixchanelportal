@@ -50,7 +50,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const loadProfileData = async (uid: string) => {
-    await supabase.rpc("ensure_super_admin_bootstrap" as never, { _user_id: uid } as never);
+    const { error: bootstrapError } = await supabase.rpc("ensure_super_admin_bootstrap" as never, { _user_id: uid } as never);
+
+    if (bootstrapError && bootstrapError.code !== "PGRST202") {
+      throw bootstrapError;
+    }
 
     const [{ data: admin }, { data: mems }] = await Promise.all([
       supabase.from("platform_admins").select("user_id").eq("user_id", uid).maybeSingle(),
