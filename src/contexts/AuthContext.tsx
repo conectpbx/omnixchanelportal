@@ -71,6 +71,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (user) await loadProfileData(user.id);
   };
 
+  const clearInvalidRefreshToken = async () => {
+    await supabase.auth.signOut({ scope: "local" });
+    localStorage.removeItem("ch.activeOrg");
+    setActiveOrgIdState(null);
+    setSession(null);
+    setUser(null);
+    setIsSuperAdmin(false);
+    setMemberships([]);
+  };
+
   useEffect(() => {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_evt, sess) => {
       setSession(sess);
@@ -83,7 +93,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     });
 
-    supabase.auth.getSession().then(({ data: { session } }) => {
+    supabase.auth.getSession().then(async ({ data: { session }, error }) => {
+      if (error?.message?.includes("Invalid Refresh Token")) {
+        await clearInvalidRefreshToken();
+        setLoading(false);
+        return;
+      }
+
       setSession(session);
       setUser(session?.user ?? null);
       if (session?.user) loadProfileData(session.user.id).finally(() => setLoading(false));
