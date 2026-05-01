@@ -434,9 +434,26 @@ function ExecutionDetailView({ execution }: { execution: N8nExecutionDetail }) {
   const runData = execution.data?.resultData?.runData ?? {};
   const errorInfo = execution.data?.resultData?.error;
   const lastNode = execution.data?.resultData?.lastNodeExecuted;
+  const nodeTypeByName = new Map<string, string>(
+    (execution.workflowData?.nodes ?? []).map((n) => [String(n.name ?? ""), String(n.type ?? "")]),
+  );
   const nodeRuns = Object.entries(runData).map(([name, runs]) => {
     const run = Array.isArray(runs) ? runs[0] : undefined;
-    return { name, executionTime: run?.executionTime ?? 0, error: run?.error, hasData: !!run?.data };
+    const outputItems = run?.data?.main?.[0] ?? [];
+    const itemsCount = Array.isArray(outputItems) ? outputItems.length : 0;
+    const firstItem = Array.isArray(outputItems) && outputItems[0] ? outputItems[0]?.json : undefined;
+    const previousNode = run?.source?.[0]?.previousNode;
+    return {
+      name,
+      type: nodeTypeByName.get(name) ?? "",
+      executionTime: run?.executionTime ?? 0,
+      error: run?.error,
+      hasData: !!run?.data,
+      itemsCount,
+      firstItem,
+      output: run?.data?.main ?? null,
+      previousNode,
+    };
   });
 
   const totalNodes = execution.workflowData?.nodes?.length ?? nodeRuns.length;
