@@ -73,8 +73,10 @@ Deno.serve(async (req) => {
   const operation = body.operation;
   const organizationId = body.organization_id;
   const workflowId = body.workflow_id;
-  if (!operation || !["sync", "execute", "delete", "import"].includes(operation)) return jsonResponse({ error: "invalid_operation" }, 400);
-  if (!organizationId || (operation !== "import" && !workflowId)) return jsonResponse({ error: "missing_required_fields" }, 400);
+  if (!operation || !["sync", "execute", "delete", "import", "executions", "execution_detail"].includes(operation)) return jsonResponse({ error: "invalid_operation" }, 400);
+  if (!organizationId) return jsonResponse({ error: "missing_required_fields" }, 400);
+  if (!["import", "executions", "execution_detail"].includes(operation) && !workflowId) return jsonResponse({ error: "missing_required_fields" }, 400);
+  if (operation === "execution_detail" && !body.execution_id) return jsonResponse({ error: "missing_execution_id" }, 400);
 
   const admin = serviceClient();
   if (!(await roleAllowed(admin, userRes.user.id, organizationId))) return jsonResponse({ error: "forbidden" }, 403);
