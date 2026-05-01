@@ -407,55 +407,225 @@ export default function Dashboard() {
       </Card>
 
       <Dialog open={!!selectedExec} onOpenChange={(open) => !open && setSelectedExec(null)}>
-        <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <PlayCircle className="h-5 w-5" />
-              Execução #{selectedExec?.id}
-            </DialogTitle>
-            <DialogDescription>
-              {selectedExec?.workflowData?.name ?? "Detalhes do workflow no n8n"}
-            </DialogDescription>
-          </DialogHeader>
+        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto p-0">
           {detailLoading ? (
-            <div className="flex items-center justify-center py-12 text-muted-foreground">
+            <div className="flex items-center justify-center py-20 text-muted-foreground">
               <Loader2 className="h-5 w-5 animate-spin mr-2" /> Carregando detalhes...
             </div>
           ) : selectedExec ? (
-            <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-3 text-sm">
-                <DetailRow label="Status" value={
-                  <Badge variant={
-                    (selectedExec.status === "error" || selectedExec.status === "failed") ? "destructive" :
-                    (selectedExec.status === "running" || selectedExec.status === "waiting") ? "secondary" : "default"
-                  }>
-                    {selectedExec.status ?? (selectedExec.finished ? "success" : "running")}
-                  </Badge>
-                } />
-                <DetailRow label="Modo" value={selectedExec.mode ?? "—"} />
-                <DetailRow label="Início" value={selectedExec.startedAt ? new Date(selectedExec.startedAt).toLocaleString("pt-BR") : "—"} />
-                <DetailRow label="Fim" value={selectedExec.stoppedAt ? new Date(selectedExec.stoppedAt).toLocaleString("pt-BR") : "—"} />
-                <DetailRow label="Workflow ID" value={String(selectedExec.workflowId ?? "—")} />
-                <DetailRow label="Retry de" value={selectedExec.retryOf ? `#${selectedExec.retryOf}` : "—"} />
-              </div>
-              {selectedExec.data ? (
-                <div>
-                  <div className="text-xs uppercase tracking-wider text-muted-foreground mb-2">Dados da execução</div>
-                  <pre className="bg-muted/40 border rounded p-3 text-xs overflow-auto max-h-80">
-                    {JSON.stringify(selectedExec.data, null, 2)}
-                  </pre>
-                </div>
-              ) : (
-                <p className="text-sm text-muted-foreground flex items-center gap-2">
-                  <XCircle className="h-4 w-4" /> Sem payload detalhado disponível.
-                </p>
-              )}
-            </div>
+            <ExecutionDetailView execution={selectedExec} />
           ) : null}
         </DialogContent>
       </Dialog>
     </div>
   );
+}
+
+function ExecutionDetailView({ execution }: { execution: N8nExecutionDetail }) {
+  const status = execution.status ?? (execution.finished ? "success" : "running");
+  const isError = status === "error" || status === "failed" || status === "crashed";
+  const isRunning = status === "running" || status === "new" || status === "waiting";
+  const isSuccess = !isError && !isRunning;
+
+  const start = execution.startedAt ? new Date(execution.startedAt) : null;
+  const stop = execution.stoppedAt ? new Date(execution.stoppedAt) : null;
+  const durationMs = start && stop ? Math.max(0, stop.getTime() - start.getTime()) : null;
+
+  const runData = execution.data?.resultData?.runData ?? {};
+  const errorInfo = execution.data?.resultData?.error;
+  const lastNode = execution.data?.resultData?.lastNodeExecuted;
+  const nodeRuns = Object.entries(runData).map(([name, runs]) => {
+    const run = Array.isArray(runs) ? runs[0] : undefined;
+    return { name, executionTime: run?.executionTime ?? 0, error: run?.error, hasData: !!run?.data };
+  });
+
+  const totalNodes = execution.workflowData?.nodes?.length ?? nodeRuns.length;
+  const errorCount = nodeRuns.filter((n) => n.error).length;
+  const successCount = nodeRuns.length - errorCount;
+
+  const headerBg = isError
+    ? "bg-destructive/10 border-destructive/30"
+    : isRunning
+      ? "bg-warning/10 border-warning/30"
+      : "bg-success/10 border-success/30";
+  const headerIcon = isError ? XCircle : isRunning ? Loader2 : CheckCircle2;
+  const HeaderIcon = headerIcon;
+  const headerColor = isError ? "text-destructive" : isRunning ? "text-warning" : "text-success";
+  const statusLabel = isError ? "Falhou" : isRunning ? "Em execução" : "Concluído com sucesso";
+  const statusHint = isError
+    ? "A automação encontrou um problema e não terminou. Veja abaixo qual etapa falhou."
+    : isRunning
+      ? "A automação ainda está rodando no n8n."
+      : "A automação rodou do início ao fim sem erros.";
+
+  return (
+    <>
+      <DialogHeader className={`px-6 pt-6 pb-5 border-b ${headerBg}`}>
+        <div className="flex items-start gap-4">
+          <div className={`h-12 w-12 rounded-full bg-background grid place-items-center ${headerColor} shrink-0`}>
+            <HeaderIcon className={`h-6 w-6 ${isRunning ? "animate-spin" : ""}`} />
+          </div>
+          <div className="flex-1 min-w-0">
+            <DialogTitle className="text-lg flex items-center gap-2 flex-wrap">
+              {statusLabel}
+              <Badge variant="outline" className="font-mono text-xs">#{execution.id}</Badge>
+            </DialogTitle>
+            <DialogDescription className="mt-1 text-sm">
+              {statusHint}
+            </DialogDescription>
+            <div className="text-sm font-medium text-foreground mt-2 truncate">
+              {execution.workflowData?.name ?? `Workflow ${execution.workflowId ?? ""}`}
+            </div>
+          </div>
+        </div>
+      </DialogHeader>
+
+      <div className="px-6 py-5 space-y-5">
+        {/* Resumo amigável em cards */}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <SummaryCard icon={Timer} label="Duração" value={durationMs !== null ? formatDuration(durationMs) : "—"} />
+          <SummaryCard icon={Clock} label="Início" value={start ? start.toLocaleTimeString("pt-BR") : "—"} hint={start ? start.toLocaleDateString("pt-BR") : undefined} />
+          <SummaryCard icon={Zap} label="Disparado por" value={friendlyMode(execution.mode)} />
+          <SummaryCard icon={Hash} label="Etapas" value={`${successCount}/${totalNodes || "?"}`} hint={errorCount > 0 ? `${errorCount} com erro` : "todas ok"} hintTone={errorCount > 0 ? "destructive" : "success"} />
+        </div>
+
+        {/* Erro destacado se houver */}
+        {isError && (errorInfo || nodeRuns.find((n) => n.error)) && (
+          <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-4">
+            <div className="flex items-start gap-3">
+              <AlertCircle className="h-5 w-5 text-destructive shrink-0 mt-0.5" />
+              <div className="flex-1 min-w-0">
+                <div className="text-sm font-semibold text-destructive">O que deu errado</div>
+                {(() => {
+                  const failedNode = nodeRuns.find((n) => n.error);
+                  const msg = errorInfo?.message ?? failedNode?.error?.message ?? "Erro não detalhado pelo n8n.";
+                  const desc = errorInfo?.description ?? failedNode?.error?.description;
+                  const nodeName = errorInfo?.node?.name ?? failedNode?.name ?? lastNode;
+                  return (
+                    <>
+                      {nodeName && (
+                        <div className="text-xs text-muted-foreground mt-1">
+                          Etapa: <span className="font-medium text-foreground">{nodeName}</span>
+                        </div>
+                      )}
+                      <div className="text-sm mt-2 text-foreground">{msg}</div>
+                      {desc && desc !== msg && (
+                        <div className="text-xs text-muted-foreground mt-1">{desc}</div>
+                      )}
+                    </>
+                  );
+                })()}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Etapas executadas */}
+        {nodeRuns.length > 0 && (
+          <div>
+            <div className="text-sm font-semibold mb-2 flex items-center gap-2">
+              <Workflow className="h-4 w-4" /> Etapas executadas
+            </div>
+            <ul className="rounded-lg border divide-y bg-card">
+              {nodeRuns.map((node, idx) => {
+                const failed = !!node.error;
+                return (
+                  <li key={`${node.name}-${idx}`} className="flex items-center gap-3 px-3 py-2.5">
+                    <div className={`h-6 w-6 rounded-full grid place-items-center text-xs font-semibold shrink-0 ${
+                      failed ? "bg-destructive/15 text-destructive" : "bg-success/15 text-success"
+                    }`}>
+                      {failed ? <XCircle className="h-3.5 w-3.5" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="text-sm font-medium truncate">{node.name}</div>
+                      {failed && node.error?.message && (
+                        <div className="text-xs text-destructive truncate">{node.error.message}</div>
+                      )}
+                    </div>
+                    {node.executionTime > 0 && (
+                      <span className="text-xs text-muted-foreground tabular-nums whitespace-nowrap">
+                        {formatDuration(node.executionTime)}
+                      </span>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
+
+        {/* Detalhes técnicos colapsados */}
+        <Collapsible>
+          <CollapsibleTrigger asChild>
+            <button className="w-full flex items-center justify-between rounded-lg border bg-muted/30 hover:bg-muted/50 transition-colors px-3 py-2.5 text-sm">
+              <span className="flex items-center gap-2 font-medium">
+                <Code2 className="h-4 w-4" /> Detalhes técnicos (avançado)
+              </span>
+              <ChevronRight className="h-4 w-4 transition-transform data-[state=open]:rotate-90" />
+            </button>
+          </CollapsibleTrigger>
+          <CollapsibleContent className="mt-3 space-y-3">
+            <div className="grid grid-cols-2 gap-3 text-sm rounded-lg border p-3 bg-muted/20">
+              <DetailRow label="Execution ID" value={<span className="font-mono">{String(execution.id)}</span>} />
+              <DetailRow label="Workflow ID" value={<span className="font-mono">{String(execution.workflowId ?? "—")}</span>} />
+              <DetailRow label="Modo" value={execution.mode ?? "—"} />
+              <DetailRow label="Retry de" value={execution.retryOf ? `#${execution.retryOf}` : "—"} />
+              <DetailRow label="Início (ISO)" value={<span className="font-mono text-xs">{execution.startedAt ?? "—"}</span>} />
+              <DetailRow label="Fim (ISO)" value={<span className="font-mono text-xs">{execution.stoppedAt ?? "—"}</span>} />
+            </div>
+            {execution.data ? (
+              <div>
+                <div className="text-xs uppercase tracking-wider text-muted-foreground mb-2">Payload bruto (JSON)</div>
+                <pre className="bg-muted/40 border rounded p-3 text-xs overflow-auto max-h-80 font-mono">
+                  {JSON.stringify(execution.data, null, 2)}
+                </pre>
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground flex items-center gap-2">
+                <XCircle className="h-4 w-4" /> Sem payload detalhado disponível.
+              </p>
+            )}
+          </CollapsibleContent>
+        </Collapsible>
+      </div>
+    </>
+  );
+}
+
+function SummaryCard({ icon: Icon, label, value, hint, hintTone = "muted" }: { icon: LucideIcon; label: string; value: string; hint?: string; hintTone?: "muted" | "destructive" | "success" }) {
+  const hintColor = hintTone === "destructive" ? "text-destructive" : hintTone === "success" ? "text-success" : "text-muted-foreground";
+  return (
+    <div className="rounded-lg border bg-card p-3">
+      <div className="flex items-center gap-1.5 text-xs text-muted-foreground mb-1">
+        <Icon className="h-3.5 w-3.5" />
+        <span className="uppercase tracking-wider">{label}</span>
+      </div>
+      <div className="text-sm font-semibold truncate">{value}</div>
+      {hint && <div className={`text-xs mt-0.5 truncate ${hintColor}`}>{hint}</div>}
+    </div>
+  );
+}
+
+function formatDuration(ms: number): string {
+  if (ms < 1000) return `${Math.round(ms)}ms`;
+  if (ms < 60_000) return `${(ms / 1000).toFixed(2)}s`;
+  const min = Math.floor(ms / 60_000);
+  const sec = Math.round((ms % 60_000) / 1000);
+  return `${min}m ${sec}s`;
+}
+
+function friendlyMode(mode?: string): string {
+  switch (mode) {
+    case "manual": return "Manual";
+    case "trigger": return "Gatilho";
+    case "webhook": return "Webhook";
+    case "cli": return "CLI";
+    case "retry": return "Retentativa";
+    case "schedule": return "Agendamento";
+    case "internal": return "Interno";
+    case "error": return "Erro";
+    default: return mode ?? "—";
+  }
 }
 
 function DetailRow({ label, value }: { label: string; value: ReactNode }) {
