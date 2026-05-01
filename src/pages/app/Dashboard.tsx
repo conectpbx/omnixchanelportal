@@ -541,15 +541,20 @@ function ExecutionDetailView({ execution }: { execution: N8nExecutionDetail }) {
         {/* Etapas executadas */}
         {nodeRuns.length > 0 && (
           <div>
-            <div className="text-sm font-semibold mb-2 flex items-center gap-2">
-              <Workflow className="h-4 w-4" /> Etapas executadas
-              <span className="text-xs font-normal text-muted-foreground">· clique para ver entrada e saída</span>
+            <div className="text-sm font-semibold mb-1 flex items-center gap-2">
+              <Workflow className="h-4 w-4" /> O que aconteceu, passo a passo
             </div>
+            <p className="text-xs text-muted-foreground mb-2">
+              Cada linha é uma ação que a automação executou. Clique para ver o que ela recebeu e o que produziu.
+            </p>
             <ul className="rounded-lg border divide-y bg-card overflow-hidden">
               {nodeRuns.map((node, idx) => {
                 const failed = !!node.error;
                 const isOpen = expandedNode === `${node.name}-${idx}`;
                 const summary = describeNode(node, idx);
+                const countLabel = node.itemsCount === 0
+                  ? "sem resultado"
+                  : `${node.itemsCount} ${node.itemsCount === 1 ? "resultado" : "resultados"}`;
                 return (
                   <li key={`${node.name}-${idx}`}>
                     <button
@@ -569,9 +574,7 @@ function ExecutionDetailView({ execution }: { execution: N8nExecutionDetail }) {
                       <div className="flex-1 min-w-0">
                         <div className="text-sm font-medium truncate flex items-center gap-2">
                           {node.name}
-                          <Badge variant="secondary" className="text-[10px] font-normal">
-                            {node.itemsCount} {node.itemsCount === 1 ? "item" : "itens"}
-                          </Badge>
+                          <Badge variant="secondary" className="text-[10px] font-normal">{countLabel}</Badge>
                         </div>
                         <div className="text-xs text-muted-foreground truncate">{summary}</div>
                       </div>
@@ -585,16 +588,16 @@ function ExecutionDetailView({ execution }: { execution: N8nExecutionDetail }) {
                     {isOpen && (
                       <div className="px-3 pb-4 pt-1 bg-muted/20 border-t space-y-3">
                         <div className="grid sm:grid-cols-2 gap-3 text-xs">
-                          <InfoTile label="Tipo do nó" value={prettyNodeType(node.type)} />
-                          <InfoTile label="Recebido de" value={node.previousNode ?? (idx === 0 ? "Gatilho inicial" : "—")} />
+                          <InfoTile label="O que esta etapa faz" value={prettyNodeType(node.type)} />
+                          <InfoTile label="Veio de" value={node.previousNode ?? (idx === 0 ? "Início da automação" : "—")} />
                         </div>
 
                         {failed && node.error?.message && (
                           <div className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-xs">
                             <div className="font-semibold text-destructive flex items-center gap-1.5">
-                              <AlertCircle className="h-3.5 w-3.5" /> Por que falhou
+                              <AlertCircle className="h-3.5 w-3.5" /> O que deu errado aqui
                             </div>
-                            <div className="mt-1 text-foreground">{node.error.message}</div>
+                            <div className="mt-1 text-foreground">{friendlyError(node.error.message)}</div>
                             {node.error.description && node.error.description !== node.error.message && (
                               <div className="mt-1 text-muted-foreground">{node.error.description}</div>
                             )}
@@ -603,22 +606,22 @@ function ExecutionDetailView({ execution }: { execution: N8nExecutionDetail }) {
 
                         <div>
                           <div className="text-xs font-semibold mb-1.5 flex items-center gap-1.5">
-                            <CheckCircle2 className="h-3.5 w-3.5 text-success" /> Saída desta etapa
+                            <CheckCircle2 className="h-3.5 w-3.5 text-success" /> O que esta etapa entregou
                           </div>
                           {node.itemsCount === 0 ? (
-                            <div className="text-xs text-muted-foreground italic px-2 py-3 rounded-md border bg-background">
-                              Esta etapa não retornou dados (apenas executou uma ação).
+                            <div className="text-xs text-muted-foreground italic px-3 py-3 rounded-md border bg-background">
+                              Esta etapa só executou uma ação — não passou informação para a próxima.
                             </div>
                           ) : (
                             <>
                               <div className="text-xs text-muted-foreground mb-1.5">
-                                Produziu <span className="font-semibold text-foreground">{node.itemsCount}</span> {node.itemsCount === 1 ? "item" : "itens"} para a próxima etapa. Mostrando o primeiro:
+                                Encontrou <span className="font-semibold text-foreground">{node.itemsCount}</span> {node.itemsCount === 1 ? "resultado" : "resultados"} e enviou para a próxima etapa. Veja o conteúdo:
                               </div>
                               <FieldsView value={node.firstItem} />
                               <Collapsible>
                                 <CollapsibleTrigger asChild>
                                   <button className="mt-2 text-xs text-muted-foreground hover:text-foreground flex items-center gap-1">
-                                    <Code2 className="h-3 w-3" /> Ver JSON completo
+                                    <Code2 className="h-3 w-3" /> Ver dados completos (para técnicos)
                                   </button>
                                 </CollapsibleTrigger>
                                 <CollapsibleContent>
@@ -714,74 +717,118 @@ function friendlyMode(mode?: string): string {
 }
 
 function prettyNodeType(type: string): string {
-  if (!type) return "Etapa";
+  if (!type) return "Etapa da automação";
   const last = type.split(".").pop() ?? type;
   const map: Record<string, string> = {
-    webhook: "Webhook (recebe gatilho HTTP)",
-    httpRequest: "HTTP Request (chama API externa)",
-    if: "Condição (decide o caminho)",
-    switch: "Roteador (vários caminhos)",
-    set: "Definir dados",
-    code: "Código JavaScript",
-    function: "Função personalizada",
-    merge: "Mesclar dados",
-    splitInBatches: "Dividir em lotes",
-    manualTrigger: "Disparo manual",
-    scheduleTrigger: "Disparo agendado",
-    emailSend: "Enviar e-mail",
-    respondToWebhook: "Responder ao webhook",
+    webhook: "Recebe uma chamada externa",
+    httpRequest: "Consulta um sistema externo",
+    if: "Verifica uma condição",
+    switch: "Escolhe entre vários caminhos",
+    set: "Prepara informações",
+    code: "Executa um cálculo personalizado",
+    function: "Executa um cálculo personalizado",
+    merge: "Junta informações de fontes diferentes",
+    splitInBatches: "Processa em pequenos grupos",
+    manualTrigger: "Iniciada manualmente",
+    scheduleTrigger: "Iniciada por horário programado",
+    emailSend: "Envia um e-mail",
+    respondToWebhook: "Responde para quem chamou",
+    googleSheets: "Lê ou escreve em planilha do Google",
+    postgres: "Consulta o banco de dados",
+    mysql: "Consulta o banco de dados",
+    slack: "Envia mensagem no Slack",
+    telegram: "Envia mensagem no Telegram",
+    whatsapp: "Envia mensagem no WhatsApp",
+    openAi: "Pergunta para uma IA",
+    wait: "Espera um tempo",
+    filter: "Filtra os resultados",
   };
-  return map[last] ?? last.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase());
+  return map[last] ?? "Etapa da automação";
 }
 
 function describeNode(
   node: { name: string; type: string; itemsCount: number; error?: { message?: string } | undefined; executionTime: number },
   idx: number,
 ): string {
-  if (node.error) return `Falhou: ${node.error.message ?? "erro desconhecido"}`;
-  const what = prettyNodeType(node.type);
-  if (node.itemsCount === 0) return `${what} · executou sem retornar dados`;
-  if (idx === 0) return `${what} · iniciou o fluxo com ${node.itemsCount} ${node.itemsCount === 1 ? "item" : "itens"}`;
-  return `${what} · entregou ${node.itemsCount} ${node.itemsCount === 1 ? "item" : "itens"} adiante`;
+  if (node.error) return "Esta etapa falhou — clique para entender o motivo";
+  if (node.itemsCount === 0) return "Executou uma ação, sem retornar informações";
+  if (idx === 0) return `Iniciou a automação com ${node.itemsCount} ${node.itemsCount === 1 ? "informação" : "informações"}`;
+  return `Entregou ${node.itemsCount} ${node.itemsCount === 1 ? "resultado" : "resultados"} para a próxima etapa`;
 }
 
-function InfoTile({ label, value }: { label: string; value: ReactNode }) {
-  return (
-    <div className="rounded-md border bg-background p-2.5">
-      <div className="text-[10px] uppercase tracking-wider text-muted-foreground">{label}</div>
-      <div className="text-xs font-medium mt-0.5 truncate">{value}</div>
-    </div>
-  );
+function friendlyError(message: string): string {
+  const m = message.toLowerCase();
+  if (m.includes("timeout")) return "A etapa demorou demais para responder e foi interrompida.";
+  if (m.includes("econnrefused") || m.includes("connection refused")) return "Não foi possível se conectar ao serviço externo.";
+  if (m.includes("enotfound") || m.includes("getaddrinfo")) return "O endereço do serviço externo não foi encontrado.";
+  if (m.includes("401") || m.includes("unauthorized")) return "As credenciais foram recusadas pelo serviço externo.";
+  if (m.includes("403") || m.includes("forbidden")) return "O acesso a este serviço foi negado.";
+  if (m.includes("404") || m.includes("not found")) return "O recurso solicitado não foi encontrado.";
+  if (m.includes("500") || m.includes("internal server")) return "O serviço externo apresentou um erro interno.";
+  if (m.includes("rate limit") || m.includes("too many")) return "Muitas chamadas em pouco tempo — limite atingido.";
+  return message;
+}
+
+const FIELD_LABELS: Record<string, string> = {
+  id: "Identificador",
+  name: "Nome",
+  email: "E-mail",
+  phone: "Telefone",
+  message: "Mensagem",
+  text: "Texto",
+  body: "Conteúdo",
+  status: "Situação",
+  createdAt: "Criado em",
+  updatedAt: "Atualizado em",
+  created_at: "Criado em",
+  updated_at: "Atualizado em",
+  url: "Endereço",
+  subject: "Assunto",
+  to: "Para",
+  from: "De",
+  ticket_id: "Ticket",
+  ticketId: "Ticket",
+  contact: "Contato",
+  instance: "Instância",
+};
+
+function prettyFieldName(key: string): string {
+  if (FIELD_LABELS[key]) return FIELD_LABELS[key];
+  return key
+    .replace(/[_-]+/g, " ")
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .replace(/^./, (c) => c.toUpperCase());
 }
 
 function FieldsView({ value }: { value: unknown }) {
   if (value === null || value === undefined) {
-    return <div className="text-xs text-muted-foreground italic px-2 py-3 rounded-md border bg-background">Sem campos retornados.</div>;
+    return <div className="text-xs text-muted-foreground italic px-3 py-3 rounded-md border bg-background">Sem informações para mostrar.</div>;
   }
   if (typeof value !== "object") {
     return (
-      <div className="rounded-md border bg-background p-2 text-xs font-mono break-all">
+      <div className="rounded-md border bg-background p-2.5 text-xs break-all">
         {String(value)}
       </div>
     );
   }
-  const entries = Object.entries(value as Record<string, unknown>).slice(0, 12);
+  const allEntries = Object.entries(value as Record<string, unknown>);
+  const entries = allEntries.slice(0, 12);
   if (entries.length === 0) {
-    return <div className="text-xs text-muted-foreground italic px-2 py-3 rounded-md border bg-background">Objeto vazio.</div>;
+    return <div className="text-xs text-muted-foreground italic px-3 py-3 rounded-md border bg-background">Sem informações para mostrar.</div>;
   }
   return (
     <div className="rounded-md border bg-background divide-y">
       {entries.map(([k, v]) => (
-        <div key={k} className="flex gap-3 px-2.5 py-1.5 text-xs">
-          <span className="font-mono text-muted-foreground min-w-[120px] max-w-[40%] truncate">{k}</span>
-          <span className="font-mono text-foreground truncate flex-1" title={typeof v === "object" ? JSON.stringify(v) : String(v)}>
+        <div key={k} className="flex gap-3 px-3 py-2 text-xs">
+          <span className="text-muted-foreground min-w-[140px] max-w-[45%] truncate">{prettyFieldName(k)}</span>
+          <span className="text-foreground truncate flex-1" title={typeof v === "object" ? JSON.stringify(v) : String(v)}>
             {formatFieldValue(v)}
           </span>
         </div>
       ))}
-      {Object.keys(value as Record<string, unknown>).length > entries.length && (
-        <div className="px-2.5 py-1.5 text-[11px] text-muted-foreground italic">
-          + {Object.keys(value as Record<string, unknown>).length - entries.length} campos adicionais (ver JSON completo)
+      {allEntries.length > entries.length && (
+        <div className="px-3 py-2 text-[11px] text-muted-foreground italic">
+          + {allEntries.length - entries.length} {allEntries.length - entries.length === 1 ? "informação adicional" : "informações adicionais"} (ver dados completos abaixo)
         </div>
       )}
     </div>
@@ -789,14 +836,21 @@ function FieldsView({ value }: { value: unknown }) {
 }
 
 function formatFieldValue(v: unknown): string {
-  if (v === null) return "null";
-  if (v === undefined) return "—";
-  if (typeof v === "string") return v.length > 120 ? `${v.slice(0, 120)}…` : v;
-  if (typeof v === "number" || typeof v === "boolean") return String(v);
-  if (Array.isArray(v)) return `[ ${v.length} ${v.length === 1 ? "item" : "itens"} ]`;
+  if (v === null || v === undefined || v === "") return "—";
+  if (typeof v === "boolean") return v ? "Sim" : "Não";
+  if (typeof v === "string") {
+    if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(v)) {
+      const d = new Date(v);
+      if (!isNaN(d.getTime())) return d.toLocaleString("pt-BR");
+    }
+    return v.length > 120 ? `${v.slice(0, 120)}…` : v;
+  }
+  if (typeof v === "number") return v.toLocaleString("pt-BR");
+  if (Array.isArray(v)) return `${v.length} ${v.length === 1 ? "item" : "itens"}`;
   if (typeof v === "object") {
     const keys = Object.keys(v as Record<string, unknown>);
-    return `{ ${keys.slice(0, 3).join(", ")}${keys.length > 3 ? ", …" : ""} }`;
+    if (keys.length === 0) return "—";
+    return `${keys.length} ${keys.length === 1 ? "campo" : "campos"} agrupados`;
   }
   return String(v);
 }
