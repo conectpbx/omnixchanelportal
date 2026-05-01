@@ -541,15 +541,20 @@ function ExecutionDetailView({ execution }: { execution: N8nExecutionDetail }) {
         {/* Etapas executadas */}
         {nodeRuns.length > 0 && (
           <div>
-            <div className="text-sm font-semibold mb-2 flex items-center gap-2">
-              <Workflow className="h-4 w-4" /> Etapas executadas
-              <span className="text-xs font-normal text-muted-foreground">· clique para ver entrada e saída</span>
+            <div className="text-sm font-semibold mb-1 flex items-center gap-2">
+              <Workflow className="h-4 w-4" /> O que aconteceu, passo a passo
             </div>
+            <p className="text-xs text-muted-foreground mb-2">
+              Cada linha é uma ação que a automação executou. Clique para ver o que ela recebeu e o que produziu.
+            </p>
             <ul className="rounded-lg border divide-y bg-card overflow-hidden">
               {nodeRuns.map((node, idx) => {
                 const failed = !!node.error;
                 const isOpen = expandedNode === `${node.name}-${idx}`;
                 const summary = describeNode(node, idx);
+                const countLabel = node.itemsCount === 0
+                  ? "sem resultado"
+                  : `${node.itemsCount} ${node.itemsCount === 1 ? "resultado" : "resultados"}`;
                 return (
                   <li key={`${node.name}-${idx}`}>
                     <button
@@ -569,9 +574,7 @@ function ExecutionDetailView({ execution }: { execution: N8nExecutionDetail }) {
                       <div className="flex-1 min-w-0">
                         <div className="text-sm font-medium truncate flex items-center gap-2">
                           {node.name}
-                          <Badge variant="secondary" className="text-[10px] font-normal">
-                            {node.itemsCount} {node.itemsCount === 1 ? "item" : "itens"}
-                          </Badge>
+                          <Badge variant="secondary" className="text-[10px] font-normal">{countLabel}</Badge>
                         </div>
                         <div className="text-xs text-muted-foreground truncate">{summary}</div>
                       </div>
@@ -585,16 +588,16 @@ function ExecutionDetailView({ execution }: { execution: N8nExecutionDetail }) {
                     {isOpen && (
                       <div className="px-3 pb-4 pt-1 bg-muted/20 border-t space-y-3">
                         <div className="grid sm:grid-cols-2 gap-3 text-xs">
-                          <InfoTile label="Tipo do nó" value={prettyNodeType(node.type)} />
-                          <InfoTile label="Recebido de" value={node.previousNode ?? (idx === 0 ? "Gatilho inicial" : "—")} />
+                          <InfoTile label="O que esta etapa faz" value={prettyNodeType(node.type)} />
+                          <InfoTile label="Veio de" value={node.previousNode ?? (idx === 0 ? "Início da automação" : "—")} />
                         </div>
 
                         {failed && node.error?.message && (
                           <div className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-xs">
                             <div className="font-semibold text-destructive flex items-center gap-1.5">
-                              <AlertCircle className="h-3.5 w-3.5" /> Por que falhou
+                              <AlertCircle className="h-3.5 w-3.5" /> O que deu errado aqui
                             </div>
-                            <div className="mt-1 text-foreground">{node.error.message}</div>
+                            <div className="mt-1 text-foreground">{friendlyError(node.error.message)}</div>
                             {node.error.description && node.error.description !== node.error.message && (
                               <div className="mt-1 text-muted-foreground">{node.error.description}</div>
                             )}
@@ -603,22 +606,22 @@ function ExecutionDetailView({ execution }: { execution: N8nExecutionDetail }) {
 
                         <div>
                           <div className="text-xs font-semibold mb-1.5 flex items-center gap-1.5">
-                            <CheckCircle2 className="h-3.5 w-3.5 text-success" /> Saída desta etapa
+                            <CheckCircle2 className="h-3.5 w-3.5 text-success" /> O que esta etapa entregou
                           </div>
                           {node.itemsCount === 0 ? (
-                            <div className="text-xs text-muted-foreground italic px-2 py-3 rounded-md border bg-background">
-                              Esta etapa não retornou dados (apenas executou uma ação).
+                            <div className="text-xs text-muted-foreground italic px-3 py-3 rounded-md border bg-background">
+                              Esta etapa só executou uma ação — não passou informação para a próxima.
                             </div>
                           ) : (
                             <>
                               <div className="text-xs text-muted-foreground mb-1.5">
-                                Produziu <span className="font-semibold text-foreground">{node.itemsCount}</span> {node.itemsCount === 1 ? "item" : "itens"} para a próxima etapa. Mostrando o primeiro:
+                                Encontrou <span className="font-semibold text-foreground">{node.itemsCount}</span> {node.itemsCount === 1 ? "resultado" : "resultados"} e enviou para a próxima etapa. Veja o conteúdo:
                               </div>
                               <FieldsView value={node.firstItem} />
                               <Collapsible>
                                 <CollapsibleTrigger asChild>
                                   <button className="mt-2 text-xs text-muted-foreground hover:text-foreground flex items-center gap-1">
-                                    <Code2 className="h-3 w-3" /> Ver JSON completo
+                                    <Code2 className="h-3 w-3" /> Ver dados completos (para técnicos)
                                   </button>
                                 </CollapsibleTrigger>
                                 <CollapsibleContent>
