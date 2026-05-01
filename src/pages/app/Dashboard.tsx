@@ -713,6 +713,94 @@ function friendlyMode(mode?: string): string {
   }
 }
 
+function prettyNodeType(type: string): string {
+  if (!type) return "Etapa";
+  const last = type.split(".").pop() ?? type;
+  const map: Record<string, string> = {
+    webhook: "Webhook (recebe gatilho HTTP)",
+    httpRequest: "HTTP Request (chama API externa)",
+    if: "Condição (decide o caminho)",
+    switch: "Roteador (vários caminhos)",
+    set: "Definir dados",
+    code: "Código JavaScript",
+    function: "Função personalizada",
+    merge: "Mesclar dados",
+    splitInBatches: "Dividir em lotes",
+    manualTrigger: "Disparo manual",
+    scheduleTrigger: "Disparo agendado",
+    emailSend: "Enviar e-mail",
+    respondToWebhook: "Responder ao webhook",
+  };
+  return map[last] ?? last.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase());
+}
+
+function describeNode(
+  node: { name: string; type: string; itemsCount: number; error?: { message?: string } | undefined; executionTime: number },
+  idx: number,
+): string {
+  if (node.error) return `Falhou: ${node.error.message ?? "erro desconhecido"}`;
+  const what = prettyNodeType(node.type);
+  if (node.itemsCount === 0) return `${what} · executou sem retornar dados`;
+  if (idx === 0) return `${what} · iniciou o fluxo com ${node.itemsCount} ${node.itemsCount === 1 ? "item" : "itens"}`;
+  return `${what} · entregou ${node.itemsCount} ${node.itemsCount === 1 ? "item" : "itens"} adiante`;
+}
+
+function InfoTile({ label, value }: { label: string; value: ReactNode }) {
+  return (
+    <div className="rounded-md border bg-background p-2.5">
+      <div className="text-[10px] uppercase tracking-wider text-muted-foreground">{label}</div>
+      <div className="text-xs font-medium mt-0.5 truncate">{value}</div>
+    </div>
+  );
+}
+
+function FieldsView({ value }: { value: unknown }) {
+  if (value === null || value === undefined) {
+    return <div className="text-xs text-muted-foreground italic px-2 py-3 rounded-md border bg-background">Sem campos retornados.</div>;
+  }
+  if (typeof value !== "object") {
+    return (
+      <div className="rounded-md border bg-background p-2 text-xs font-mono break-all">
+        {String(value)}
+      </div>
+    );
+  }
+  const entries = Object.entries(value as Record<string, unknown>).slice(0, 12);
+  if (entries.length === 0) {
+    return <div className="text-xs text-muted-foreground italic px-2 py-3 rounded-md border bg-background">Objeto vazio.</div>;
+  }
+  return (
+    <div className="rounded-md border bg-background divide-y">
+      {entries.map(([k, v]) => (
+        <div key={k} className="flex gap-3 px-2.5 py-1.5 text-xs">
+          <span className="font-mono text-muted-foreground min-w-[120px] max-w-[40%] truncate">{k}</span>
+          <span className="font-mono text-foreground truncate flex-1" title={typeof v === "object" ? JSON.stringify(v) : String(v)}>
+            {formatFieldValue(v)}
+          </span>
+        </div>
+      ))}
+      {Object.keys(value as Record<string, unknown>).length > entries.length && (
+        <div className="px-2.5 py-1.5 text-[11px] text-muted-foreground italic">
+          + {Object.keys(value as Record<string, unknown>).length - entries.length} campos adicionais (ver JSON completo)
+        </div>
+      )}
+    </div>
+  );
+}
+
+function formatFieldValue(v: unknown): string {
+  if (v === null) return "null";
+  if (v === undefined) return "—";
+  if (typeof v === "string") return v.length > 120 ? `${v.slice(0, 120)}…` : v;
+  if (typeof v === "number" || typeof v === "boolean") return String(v);
+  if (Array.isArray(v)) return `[ ${v.length} ${v.length === 1 ? "item" : "itens"} ]`;
+  if (typeof v === "object") {
+    const keys = Object.keys(v as Record<string, unknown>);
+    return `{ ${keys.slice(0, 3).join(", ")}${keys.length > 3 ? ", …" : ""} }`;
+  }
+  return String(v);
+}
+
 function DetailRow({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="flex flex-col gap-1">
