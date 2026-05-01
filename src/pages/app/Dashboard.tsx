@@ -3,7 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { invokeEdgeFunction } from "@/lib/edge-functions";
 import { useActiveOrg } from "@/hooks/useActiveOrg";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Activity, CheckCircle2, MessageSquare, Workflow, Ticket, AlertTriangle, Smartphone, Cloud, RefreshCw, PlayCircle, ChevronRight, XCircle, Loader2, Clock, Zap, Code2, Hash, Timer, AlertCircle } from "lucide-react";
+import { Activity, CheckCircle2, MessageSquare, Workflow, Ticket, AlertTriangle, Smartphone, Cloud, RefreshCw, PlayCircle, ChevronRight, XCircle, Loader2, Clock, Zap, Code2, Hash, Timer, AlertCircle, Inbox } from "lucide-react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import type { LucideIcon } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -457,6 +457,9 @@ function ExecutionDetailView({ execution }: { execution: N8nExecutionDetail }) {
     };
   });
 
+
+
+  const nodeRunByName = new Map(nodeRuns.map((node) => [node.name, node]));
   const totalNodes = execution.workflowData?.nodes?.length ?? nodeRuns.length;
   const errorCount = nodeRuns.filter((n) => n.error).length;
   const successCount = nodeRuns.length - errorCount;
@@ -590,6 +593,39 @@ function ExecutionDetailView({ execution }: { execution: N8nExecutionDetail }) {
                         <div className="grid sm:grid-cols-2 gap-3 text-xs">
                           <InfoTile label="O que esta etapa faz" value={prettyNodeType(node.type)} />
                           <InfoTile label="Veio de" value={node.previousNode ?? (idx === 0 ? "Início da automação" : "—")} />
+                        </div>
+
+                        <div>
+                          <div className="text-xs font-semibold mb-1.5 flex items-center gap-1.5">
+                            <Inbox className="h-3.5 w-3.5 text-primary" /> O que esta etapa recebeu
+                          </div>
+                          {node.previousNode ? (
+                            (() => {
+                              const sourceNode = nodeRunByName.get(node.previousNode);
+                              if (!sourceNode) {
+                                return (
+                                  <div className="text-xs text-muted-foreground px-3 py-3 rounded-md border bg-background">
+                                    Recebeu dados da etapa <span className="font-medium text-foreground">{node.previousNode}</span>.
+                                  </div>
+                                );
+                              }
+
+                              return (
+                                <>
+                                  <div className="text-xs text-muted-foreground mb-1.5">
+                                    Entrada vinda da etapa <span className="font-semibold text-foreground">{node.previousNode}</span> com{' '}
+                                    <span className="font-semibold text-foreground">{sourceNode.itemsCount}</span>{' '}
+                                    {sourceNode.itemsCount === 1 ? "resultado" : "resultados"}.
+                                  </div>
+                                  <FieldsView value={sourceNode.firstItem} />
+                                </>
+                              );
+                            })()
+                          ) : (
+                            <div className="text-xs text-muted-foreground italic px-3 py-3 rounded-md border bg-background">
+                              Esta etapa foi o início do fluxo e não recebeu dados de uma etapa anterior.
+                            </div>
+                          )}
                         </div>
 
                         {failed && node.error?.message && (
