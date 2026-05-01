@@ -397,6 +397,64 @@ export default function Dashboard() {
           )}
         </CardContent>
       </Card>
+
+      <Dialog open={!!selectedExec} onOpenChange={(open) => !open && setSelectedExec(null)}>
+        <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <PlayCircle className="h-5 w-5" />
+              Execução #{selectedExec?.id}
+            </DialogTitle>
+            <DialogDescription>
+              {selectedExec?.workflowData?.name ?? "Detalhes do workflow no n8n"}
+            </DialogDescription>
+          </DialogHeader>
+          {detailLoading ? (
+            <div className="flex items-center justify-center py-12 text-muted-foreground">
+              <Loader2 className="h-5 w-5 animate-spin mr-2" /> Carregando detalhes...
+            </div>
+          ) : selectedExec ? (
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-3 text-sm">
+                <DetailRow label="Status" value={
+                  <Badge variant={
+                    (selectedExec.status === "error" || selectedExec.status === "failed") ? "destructive" :
+                    (selectedExec.status === "running" || selectedExec.status === "waiting") ? "secondary" : "default"
+                  }>
+                    {selectedExec.status ?? (selectedExec.finished ? "success" : "running")}
+                  </Badge>
+                } />
+                <DetailRow label="Modo" value={selectedExec.mode ?? "—"} />
+                <DetailRow label="Início" value={selectedExec.startedAt ? new Date(selectedExec.startedAt).toLocaleString("pt-BR") : "—"} />
+                <DetailRow label="Fim" value={selectedExec.stoppedAt ? new Date(selectedExec.stoppedAt).toLocaleString("pt-BR") : "—"} />
+                <DetailRow label="Workflow ID" value={String(selectedExec.workflowId ?? "—")} />
+                <DetailRow label="Retry de" value={selectedExec.retryOf ? `#${selectedExec.retryOf}` : "—"} />
+              </div>
+              {selectedExec.data ? (
+                <div>
+                  <div className="text-xs uppercase tracking-wider text-muted-foreground mb-2">Dados da execução</div>
+                  <pre className="bg-muted/40 border rounded p-3 text-xs overflow-auto max-h-80">
+                    {JSON.stringify(selectedExec.data, null, 2)}
+                  </pre>
+                </div>
+              ) : (
+                <p className="text-sm text-muted-foreground flex items-center gap-2">
+                  <XCircle className="h-4 w-4" /> Sem payload detalhado disponível.
+                </p>
+              )}
+            </div>
+          ) : null}
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+function DetailRow({ label, value }: { label: string; value: React.ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="text-xs uppercase tracking-wider text-muted-foreground">{label}</span>
+      <span className="font-medium">{value}</span>
     </div>
   );
 }
