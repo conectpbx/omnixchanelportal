@@ -117,6 +117,48 @@ export default function Dashboard() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [instances.length]);
 
+  const fetchExecutions = async () => {
+    if (!organizationId) return;
+    setExecLoading(true);
+    setExecError(null);
+    try {
+      const data = await invokeEdgeFunction<{ ok?: boolean; error?: string; executions?: N8nExecution[] }>("n8n-workflows", {
+        body: { operation: "executions", organization_id: organizationId, limit: 25 },
+      });
+      if (!data?.ok) throw new Error(data?.error ?? "Falha ao consultar execuções");
+      setExecutions(data.executions ?? []);
+    } catch (e: unknown) {
+      setExecError(e instanceof Error ? e.message : "Erro ao buscar execuções");
+    } finally {
+      setExecLoading(false);
+    }
+  };
+
+  const openExecutionDetail = async (executionId: string | number) => {
+    if (!organizationId) return;
+    setDetailLoading(true);
+    setSelectedExec({ id: executionId } as N8nExecutionDetail);
+    try {
+      const data = await invokeEdgeFunction<{ ok?: boolean; error?: string; execution?: N8nExecutionDetail }>("n8n-workflows", {
+        body: { operation: "execution_detail", organization_id: organizationId, execution_id: String(executionId) },
+      });
+      if (!data?.ok || !data.execution) throw new Error(data?.error ?? "Detalhes indisponíveis");
+      setSelectedExec(data.execution);
+    } catch (e: unknown) {
+      toast.error(e instanceof Error ? e.message : "Erro ao buscar detalhes");
+      setSelectedExec(null);
+    } finally {
+      setDetailLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (organizationId && executions === null && !execLoading) {
+      fetchExecutions();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [organizationId]);
+
   if (!organizationId) {
     return <EmptyOrg />;
   }
