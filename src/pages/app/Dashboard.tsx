@@ -450,7 +450,7 @@ export default function Dashboard() {
   );
 }
 
-function DetailRow({ label, value }: { label: string; value: React.ReactNode }) {
+function DetailRow({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="flex flex-col gap-1">
       <span className="text-xs uppercase tracking-wider text-muted-foreground">{label}</span>
