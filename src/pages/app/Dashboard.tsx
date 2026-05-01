@@ -845,35 +845,96 @@ function prettyFieldName(key: string): string {
     .replace(/^./, (c) => c.toUpperCase());
 }
 
+function flattenFields(value: unknown, prefix = "", out: Array<{ path: string; label: string; value: unknown }> = [], depth = 0): Array<{ path: string; label: string; value: unknown }> {
+  if (depth > 3) return out;
+  if (value === null || value === undefined) return out;
+  if (typeof value !== "object") {
+    out.push({ path: prefix || "valor", label: prefix ? prettyFieldName(prefix.split(".").pop()!) : "Valor", value });
+    return out;
+  }
+  if (Array.isArray(value)) {
+    if (value.length === 0) {
+      out.push({ path: prefix || "lista", label: prettyFieldName(prefix.split(".").pop() || "lista"), value: "(lista vazia)" });
+      return out;
+    }
+    // Show summary + first item's fields
+    out.push({ path: prefix || "lista", label: prettyFieldName(prefix.split(".").pop() || "lista"), value: `${value.length} ${value.length === 1 ? "item" : "itens"}` });
+    if (typeof value[0] === "object" && value[0] !== null) {
+      flattenFields(value[0], prefix ? `${prefix}[0]` : "item", out, depth + 1);
+    }
+    return out;
+  }
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    const path = prefix ? `${prefix}.${k}` : k;
+    if (v !== null && typeof v === "object" && !Array.isArray(v) && Object.keys(v).length > 0 && depth < 2) {
+      flattenFields(v, path, out, depth + 1);
+    } else {
+      out.push({ path, label: prettyFieldName(k), value: v });
+    }
+  }
+  return out;
+}
+
 function FieldsView({ value }: { value: unknown }) {
   if (value === null || value === undefined) {
     return <div className="text-xs text-muted-foreground italic px-3 py-3 rounded-md border bg-background">Sem informações para mostrar.</div>;
   }
   if (typeof value !== "object") {
     return (
-      <div className="rounded-md border bg-background p-2.5 text-xs break-all">
-        {String(value)}
+      <div className="rounded-md border bg-background overflow-hidden">
+        <table className="w-full text-xs">
+          <thead className="bg-muted/40">
+            <tr>
+              <th className="text-left font-medium text-muted-foreground px-3 py-2 w-1/3">Campo</th>
+              <th className="text-left font-medium text-muted-foreground px-3 py-2">Valor</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr className="border-t">
+              <td className="px-3 py-2 text-muted-foreground">Valor</td>
+              <td className="px-3 py-2 text-foreground break-all">{String(value)}</td>
+            </tr>
+          </tbody>
+        </table>
       </div>
     );
   }
-  const allEntries = Object.entries(value as Record<string, unknown>);
-  const entries = allEntries.slice(0, 12);
+  const allEntries = flattenFields(value);
+  const MAX = 20;
+  const entries = allEntries.slice(0, MAX);
   if (entries.length === 0) {
     return <div className="text-xs text-muted-foreground italic px-3 py-3 rounded-md border bg-background">Sem informações para mostrar.</div>;
   }
   return (
-    <div className="rounded-md border bg-background divide-y">
-      {entries.map(([k, v]) => (
-        <div key={k} className="flex gap-3 px-3 py-2 text-xs">
-          <span className="text-muted-foreground min-w-[140px] max-w-[45%] truncate">{prettyFieldName(k)}</span>
-          <span className="text-foreground truncate flex-1" title={typeof v === "object" ? JSON.stringify(v) : String(v)}>
-            {formatFieldValue(v)}
-          </span>
-        </div>
-      ))}
+    <div className="rounded-md border bg-background overflow-hidden">
+      <table className="w-full text-xs">
+        <thead className="bg-muted/40">
+          <tr>
+            <th className="text-left font-medium text-muted-foreground px-3 py-2 w-[40%]">Campo</th>
+            <th className="text-left font-medium text-muted-foreground px-3 py-2">Valor</th>
+          </tr>
+        </thead>
+        <tbody>
+          {entries.map((entry, i) => (
+            <tr key={`${entry.path}-${i}`} className="border-t hover:bg-muted/20 transition-colors">
+              <td className="px-3 py-2 text-muted-foreground align-top">
+                <div className="font-medium text-foreground/80">{entry.label}</div>
+                {entry.path !== entry.label.toLowerCase() && entry.path.includes(".") && (
+                  <div className="text-[10px] text-muted-foreground/70 font-mono mt-0.5 truncate" title={entry.path}>
+                    {entry.path}
+                  </div>
+                )}
+              </td>
+              <td className="px-3 py-2 text-foreground align-top break-words" title={typeof entry.value === "object" ? JSON.stringify(entry.value) : String(entry.value ?? "")}>
+                {formatFieldValue(entry.value)}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
       {allEntries.length > entries.length && (
-        <div className="px-3 py-2 text-[11px] text-muted-foreground italic">
-          + {allEntries.length - entries.length} {allEntries.length - entries.length === 1 ? "informação adicional" : "informações adicionais"} (ver dados completos abaixo)
+        <div className="px-3 py-2 text-[11px] text-muted-foreground italic border-t bg-muted/20">
+          + {allEntries.length - entries.length} {allEntries.length - entries.length === 1 ? "campo adicional" : "campos adicionais"} (veja em "Dados completos" abaixo)
         </div>
       )}
     </div>
