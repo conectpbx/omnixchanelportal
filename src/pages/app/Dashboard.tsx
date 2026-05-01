@@ -422,6 +422,7 @@ export default function Dashboard() {
 }
 
 function ExecutionDetailView({ execution }: { execution: N8nExecutionDetail }) {
+  const [expandedNode, setExpandedNode] = useState<string | null>(null);
   const status = execution.status ?? (execution.finished ? "success" : "running");
   const isError = status === "error" || status === "failed" || status === "crashed";
   const isRunning = status === "running" || status === "new" || status === "waiting";
