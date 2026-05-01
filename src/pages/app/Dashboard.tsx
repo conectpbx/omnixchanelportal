@@ -43,6 +43,11 @@ export default function Dashboard() {
   const [evoInstances, setEvoInstances] = useState<EvolutionServerInstance[] | null>(null);
   const [evoLoading, setEvoLoading] = useState(false);
   const [evoError, setEvoError] = useState<string | null>(null);
+  const [executions, setExecutions] = useState<N8nExecution[] | null>(null);
+  const [execLoading, setExecLoading] = useState(false);
+  const [execError, setExecError] = useState<string | null>(null);
+  const [selectedExec, setSelectedExec] = useState<N8nExecutionDetail | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
 
   useEffect(() => {
     if (!organizationId) { setLoading(false); return; }
