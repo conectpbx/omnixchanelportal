@@ -30,8 +30,15 @@ type N8nExecution = {
   workflowData?: { name?: string };
 };
 type N8nExecutionDetail = N8nExecution & {
-  data?: unknown;
-  workflowData?: { name?: string; nodes?: unknown[] };
+  data?: {
+    resultData?: {
+      runData?: Record<string, Array<{ executionTime?: number; error?: { message?: string; description?: string }; data?: unknown; startTime?: number }>>;
+      error?: { message?: string; description?: string; node?: { name?: string } };
+      lastNodeExecuted?: string;
+    };
+    executionData?: unknown;
+  };
+  workflowData?: { name?: string; nodes?: Array<{ name?: string; type?: string }> };
 };
 
 export default function Dashboard() {
