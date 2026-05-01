@@ -2,12 +2,14 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders, jsonResponse } from "../_shared/cors.ts";
 import { serviceClient } from "../_shared/logger.ts";
 
-type Operation = "sync" | "execute" | "delete" | "import";
+type Operation = "sync" | "execute" | "delete" | "import" | "executions" | "execution_detail";
 
 type RequestBody = {
   operation?: Operation;
   organization_id?: string;
   workflow_id?: string;
+  execution_id?: string;
+  limit?: number;
 };
 
 const roleAllowed = async (admin: any, userId: string, orgId: string) => {
