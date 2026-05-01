@@ -3,11 +3,12 @@ import { supabase } from "@/integrations/supabase/client";
 import { invokeEdgeFunction } from "@/lib/edge-functions";
 import { useActiveOrg } from "@/hooks/useActiveOrg";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Activity, CheckCircle2, MessageSquare, Workflow, Ticket, AlertTriangle, Smartphone, Cloud, RefreshCw } from "lucide-react";
+import { Activity, CheckCircle2, MessageSquare, Workflow, Ticket, AlertTriangle, Smartphone, Cloud, RefreshCw, PlayCircle, ChevronRight, XCircle, Loader2 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 
@@ -16,6 +17,21 @@ type InstanceRow = { id: string; name: string; instance_name: string; status: st
 type WorkflowRow = { id: string; name: string; is_active: boolean; n8n_workflow_id: string | null; last_synced_at: string | null; updated_at: string };
 type WorkflowLog = { id: string; workflow_id: string | null; action: string; status: string; message: string | null; created_at: string };
 type EvolutionServerInstance = { instance_name?: string; status?: string; profile_picture_url?: string; profile_name?: string; owner?: string; integration?: string };
+type N8nExecution = {
+  id: string | number;
+  workflowId?: string | number;
+  finished?: boolean;
+  status?: string;
+  mode?: string;
+  startedAt?: string;
+  stoppedAt?: string;
+  retryOf?: string | null;
+  workflowData?: { name?: string };
+};
+type N8nExecutionDetail = N8nExecution & {
+  data?: unknown;
+  workflowData?: { name?: string; nodes?: unknown[] };
+};
 
 export default function Dashboard() {
   const { organizationId, organization, role } = useActiveOrg();
