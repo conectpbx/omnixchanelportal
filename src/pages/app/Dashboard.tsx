@@ -32,7 +32,7 @@ type N8nExecution = {
 type N8nExecutionDetail = N8nExecution & {
   data?: {
     resultData?: {
-      runData?: Record<string, Array<{ executionTime?: number; error?: { message?: string; description?: string }; data?: unknown; startTime?: number }>>;
+      runData?: Record<string, Array<{ executionTime?: number; error?: { message?: string; description?: string }; data?: { main?: Array<Array<{ json?: unknown; binary?: unknown }> | null> }; source?: Array<{ previousNode?: string } | null> | null; startTime?: number }>>;
       error?: { message?: string; description?: string; node?: { name?: string } };
       lastNodeExecuted?: string;
     };
