@@ -1,13 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { invokeEdgeFunction } from "@/lib/edge-functions";
 import { useActiveOrg } from "@/hooks/useActiveOrg";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Activity, CheckCircle2, MessageSquare, Workflow, Ticket, AlertTriangle, Smartphone, Cloud, RefreshCw } from "lucide-react";
+import { Activity, CheckCircle2, MessageSquare, Workflow, Ticket, AlertTriangle, Smartphone, Cloud, RefreshCw, PlayCircle, ChevronRight, XCircle, Loader2 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 
@@ -16,6 +17,21 @@ type InstanceRow = { id: string; name: string; instance_name: string; status: st
 type WorkflowRow = { id: string; name: string; is_active: boolean; n8n_workflow_id: string | null; last_synced_at: string | null; updated_at: string };
 type WorkflowLog = { id: string; workflow_id: string | null; action: string; status: string; message: string | null; created_at: string };
 type EvolutionServerInstance = { instance_name?: string; status?: string; profile_picture_url?: string; profile_name?: string; owner?: string; integration?: string };
+type N8nExecution = {
+  id: string | number;
+  workflowId?: string | number;
+  finished?: boolean;
+  status?: string;
+  mode?: string;
+  startedAt?: string;
+  stoppedAt?: string;
+  retryOf?: string | null;
+  workflowData?: { name?: string };
+};
+type N8nExecutionDetail = N8nExecution & {
+  data?: unknown;
+  workflowData?: { name?: string; nodes?: unknown[] };
+};
 
 export default function Dashboard() {
   const { organizationId, organization, role } = useActiveOrg();
@@ -27,6 +43,11 @@ export default function Dashboard() {
   const [evoInstances, setEvoInstances] = useState<EvolutionServerInstance[] | null>(null);
   const [evoLoading, setEvoLoading] = useState(false);
   const [evoError, setEvoError] = useState<string | null>(null);
+  const [executions, setExecutions] = useState<N8nExecution[] | null>(null);
+  const [execLoading, setExecLoading] = useState(false);
+  const [execError, setExecError] = useState<string | null>(null);
+  const [selectedExec, setSelectedExec] = useState<N8nExecutionDetail | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
 
   useEffect(() => {
     if (!organizationId) { setLoading(false); return; }
@@ -96,6 +117,48 @@ export default function Dashboard() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [instances.length]);
 
+  const fetchExecutions = async () => {
+    if (!organizationId) return;
+    setExecLoading(true);
+    setExecError(null);
+    try {
+      const data = await invokeEdgeFunction<{ ok?: boolean; error?: string; executions?: N8nExecution[] }>("n8n-workflows", {
+        body: { operation: "executions", organization_id: organizationId, limit: 25 },
+      });
+      if (!data?.ok) throw new Error(data?.error ?? "Falha ao consultar execuções");
+      setExecutions(data.executions ?? []);
+    } catch (e: unknown) {
+      setExecError(e instanceof Error ? e.message : "Erro ao buscar execuções");
+    } finally {
+      setExecLoading(false);
+    }
+  };
+
+  const openExecutionDetail = async (executionId: string | number) => {
+    if (!organizationId) return;
+    setDetailLoading(true);
+    setSelectedExec({ id: executionId } as N8nExecutionDetail);
+    try {
+      const data = await invokeEdgeFunction<{ ok?: boolean; error?: string; execution?: N8nExecutionDetail }>("n8n-workflows", {
+        body: { operation: "execution_detail", organization_id: organizationId, execution_id: String(executionId) },
+      });
+      if (!data?.ok || !data.execution) throw new Error(data?.error ?? "Detalhes indisponíveis");
+      setSelectedExec(data.execution);
+    } catch (e: unknown) {
+      toast.error(e instanceof Error ? e.message : "Erro ao buscar detalhes");
+      setSelectedExec(null);
+    } finally {
+      setDetailLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (organizationId && executions === null && !execLoading) {
+      fetchExecutions();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [organizationId]);
+
   if (!organizationId) {
     return <EmptyOrg />;
   }
@@ -145,6 +208,61 @@ export default function Dashboard() {
                   <div className="text-xs text-muted-foreground whitespace-nowrap">{new Date(log.created_at).toLocaleString("pt-BR")}</div>
                 </li>
               ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between">
+          <div>
+            <CardTitle className="flex items-center gap-2"><PlayCircle className="h-4 w-4" /> Executions n8n · detalhes</CardTitle>
+            <p className="text-xs text-muted-foreground mt-1">Últimas execuções dos workflows direto do n8n. Clique em uma linha para ver detalhes.</p>
+          </div>
+          <Button size="sm" variant="outline" onClick={fetchExecutions} disabled={execLoading}>
+            <RefreshCw className={`h-3.5 w-3.5 mr-1.5 ${execLoading ? "animate-spin" : ""}`} />
+            Atualizar
+          </Button>
+        </CardHeader>
+        <CardContent>
+          {execLoading && executions === null ? (
+            <div className="space-y-2">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}</div>
+          ) : execError ? (
+            <p className="text-sm text-destructive">{execError}</p>
+          ) : !executions || executions.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Nenhuma execução encontrada no n8n.</p>
+          ) : (
+            <ul className="divide-y">
+              {executions.slice(0, 10).map((exec) => {
+                const status = exec.status ?? (exec.finished ? "success" : "running");
+                const isError = status === "error" || status === "failed" || status === "crashed";
+                const isRunning = status === "running" || status === "new" || status === "waiting";
+                const start = exec.startedAt ? new Date(exec.startedAt) : null;
+                const stop = exec.stoppedAt ? new Date(exec.stoppedAt) : null;
+                const duration = start && stop ? Math.max(0, stop.getTime() - start.getTime()) : null;
+                return (
+                  <li
+                    key={String(exec.id)}
+                    className="py-3 flex items-center gap-3 cursor-pointer hover:bg-muted/40 -mx-2 px-2 rounded transition-colors"
+                    onClick={() => openExecutionDetail(exec.id)}
+                  >
+                    <span className={`h-2.5 w-2.5 rounded-full ${isError ? "bg-destructive" : isRunning ? "bg-warning animate-pulse" : "bg-success"}`} />
+                    <div className="flex-1 min-w-0">
+                      <div className="text-sm font-medium truncate">
+                        #{exec.id} · {exec.workflowData?.name ?? `Workflow ${exec.workflowId ?? ""}`}
+                      </div>
+                      <div className="text-xs text-muted-foreground truncate">
+                        {exec.mode ?? "manual"}
+                        {start && <> · {start.toLocaleString("pt-BR")}</>}
+                        {duration !== null && <> · {(duration / 1000).toFixed(2)}s</>}
+                        {exec.retryOf && <> · retry de #{exec.retryOf}</>}
+                      </div>
+                    </div>
+                    <Badge variant={isError ? "destructive" : isRunning ? "secondary" : "default"}>{status}</Badge>
+                    <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                  </li>
+                );
+              })}
             </ul>
           )}
         </CardContent>
@@ -279,6 +397,64 @@ export default function Dashboard() {
           )}
         </CardContent>
       </Card>
+
+      <Dialog open={!!selectedExec} onOpenChange={(open) => !open && setSelectedExec(null)}>
+        <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <PlayCircle className="h-5 w-5" />
+              Execução #{selectedExec?.id}
+            </DialogTitle>
+            <DialogDescription>
+              {selectedExec?.workflowData?.name ?? "Detalhes do workflow no n8n"}
+            </DialogDescription>
+          </DialogHeader>
+          {detailLoading ? (
+            <div className="flex items-center justify-center py-12 text-muted-foreground">
+              <Loader2 className="h-5 w-5 animate-spin mr-2" /> Carregando detalhes...
+            </div>
+          ) : selectedExec ? (
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-3 text-sm">
+                <DetailRow label="Status" value={
+                  <Badge variant={
+                    (selectedExec.status === "error" || selectedExec.status === "failed") ? "destructive" :
+                    (selectedExec.status === "running" || selectedExec.status === "waiting") ? "secondary" : "default"
+                  }>
+                    {selectedExec.status ?? (selectedExec.finished ? "success" : "running")}
+                  </Badge>
+                } />
+                <DetailRow label="Modo" value={selectedExec.mode ?? "—"} />
+                <DetailRow label="Início" value={selectedExec.startedAt ? new Date(selectedExec.startedAt).toLocaleString("pt-BR") : "—"} />
+                <DetailRow label="Fim" value={selectedExec.stoppedAt ? new Date(selectedExec.stoppedAt).toLocaleString("pt-BR") : "—"} />
+                <DetailRow label="Workflow ID" value={String(selectedExec.workflowId ?? "—")} />
+                <DetailRow label="Retry de" value={selectedExec.retryOf ? `#${selectedExec.retryOf}` : "—"} />
+              </div>
+              {selectedExec.data ? (
+                <div>
+                  <div className="text-xs uppercase tracking-wider text-muted-foreground mb-2">Dados da execução</div>
+                  <pre className="bg-muted/40 border rounded p-3 text-xs overflow-auto max-h-80">
+                    {JSON.stringify(selectedExec.data, null, 2)}
+                  </pre>
+                </div>
+              ) : (
+                <p className="text-sm text-muted-foreground flex items-center gap-2">
+                  <XCircle className="h-4 w-4" /> Sem payload detalhado disponível.
+                </p>
+              )}
+            </div>
+          ) : null}
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+function DetailRow({ label, value }: { label: string; value: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="text-xs uppercase tracking-wider text-muted-foreground">{label}</span>
+      <span className="font-medium">{value}</span>
     </div>
   );
 }

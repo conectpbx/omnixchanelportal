@@ -2,12 +2,14 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders, jsonResponse } from "../_shared/cors.ts";
 import { serviceClient } from "../_shared/logger.ts";
 
-type Operation = "sync" | "execute" | "delete" | "import";
+type Operation = "sync" | "execute" | "delete" | "import" | "executions" | "execution_detail";
 
 type RequestBody = {
   operation?: Operation;
   organization_id?: string;
   workflow_id?: string;
+  execution_id?: string;
+  limit?: number;
 };
 
 const roleAllowed = async (admin: any, userId: string, orgId: string) => {
@@ -71,8 +73,10 @@ Deno.serve(async (req) => {
   const operation = body.operation;
   const organizationId = body.organization_id;
   const workflowId = body.workflow_id;
-  if (!operation || !["sync", "execute", "delete", "import"].includes(operation)) return jsonResponse({ error: "invalid_operation" }, 400);
-  if (!organizationId || (operation !== "import" && !workflowId)) return jsonResponse({ error: "missing_required_fields" }, 400);
+  if (!operation || !["sync", "execute", "delete", "import", "executions", "execution_detail"].includes(operation)) return jsonResponse({ error: "invalid_operation" }, 400);
+  if (!organizationId) return jsonResponse({ error: "missing_required_fields" }, 400);
+  if (!["import", "executions", "execution_detail"].includes(operation) && !workflowId) return jsonResponse({ error: "missing_required_fields" }, 400);
+  if (operation === "execution_detail" && !body.execution_id) return jsonResponse({ error: "missing_execution_id" }, 400);
 
   const admin = serviceClient();
   if (!(await roleAllowed(admin, userRes.user.id, organizationId))) return jsonResponse({ error: "forbidden" }, 403);
@@ -103,6 +107,27 @@ Deno.serve(async (req) => {
     } catch (error) {
       const message = error instanceof Error ? error.message : "Erro desconhecido";
       await admin.from("automation_workflow_logs").insert({ organization_id: organizationId, action: "import", status: "error", message, metadata: {} });
+      return jsonResponse({ error: message }, 500);
+    }
+  }
+
+  if (operation === "executions" || operation === "execution_detail") {
+    try {
+      if (operation === "execution_detail") {
+        const detail = await n8nRequest(`/api/v1/executions/${body.execution_id}?includeData=true`);
+        return jsonResponse({ ok: true, execution: detail });
+      }
+      const params = new URLSearchParams();
+      params.set("limit", String(Math.min(Math.max(body.limit ?? 25, 1), 100)));
+      if (workflowId) {
+        const { data: wf } = await admin.from("automation_workflows").select("n8n_workflow_id").eq("id", workflowId).eq("organization_id", organizationId).maybeSingle();
+        if (wf?.n8n_workflow_id) params.set("workflowId", String(wf.n8n_workflow_id));
+      }
+      const response = await n8nRequest(`/api/v1/executions?${params.toString()}`);
+      const executions = Array.isArray(response) ? response : response.data ?? [];
+      return jsonResponse({ ok: true, executions });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Erro desconhecido";
       return jsonResponse({ error: message }, 500);
     }
   }
