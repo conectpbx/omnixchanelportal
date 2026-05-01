@@ -215,6 +215,61 @@ export default function Dashboard() {
 
       <Card>
         <CardHeader className="flex flex-row items-center justify-between">
+          <div>
+            <CardTitle className="flex items-center gap-2"><PlayCircle className="h-4 w-4" /> Executions n8n · detalhes</CardTitle>
+            <p className="text-xs text-muted-foreground mt-1">Últimas execuções dos workflows direto do n8n. Clique em uma linha para ver detalhes.</p>
+          </div>
+          <Button size="sm" variant="outline" onClick={fetchExecutions} disabled={execLoading}>
+            <RefreshCw className={`h-3.5 w-3.5 mr-1.5 ${execLoading ? "animate-spin" : ""}`} />
+            Atualizar
+          </Button>
+        </CardHeader>
+        <CardContent>
+          {execLoading && executions === null ? (
+            <div className="space-y-2">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}</div>
+          ) : execError ? (
+            <p className="text-sm text-destructive">{execError}</p>
+          ) : !executions || executions.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Nenhuma execução encontrada no n8n.</p>
+          ) : (
+            <ul className="divide-y">
+              {executions.slice(0, 10).map((exec) => {
+                const status = exec.status ?? (exec.finished ? "success" : "running");
+                const isError = status === "error" || status === "failed" || status === "crashed";
+                const isRunning = status === "running" || status === "new" || status === "waiting";
+                const start = exec.startedAt ? new Date(exec.startedAt) : null;
+                const stop = exec.stoppedAt ? new Date(exec.stoppedAt) : null;
+                const duration = start && stop ? Math.max(0, stop.getTime() - start.getTime()) : null;
+                return (
+                  <li
+                    key={String(exec.id)}
+                    className="py-3 flex items-center gap-3 cursor-pointer hover:bg-muted/40 -mx-2 px-2 rounded transition-colors"
+                    onClick={() => openExecutionDetail(exec.id)}
+                  >
+                    <span className={`h-2.5 w-2.5 rounded-full ${isError ? "bg-destructive" : isRunning ? "bg-warning animate-pulse" : "bg-success"}`} />
+                    <div className="flex-1 min-w-0">
+                      <div className="text-sm font-medium truncate">
+                        #{exec.id} · {exec.workflowData?.name ?? `Workflow ${exec.workflowId ?? ""}`}
+                      </div>
+                      <div className="text-xs text-muted-foreground truncate">
+                        {exec.mode ?? "manual"}
+                        {start && <> · {start.toLocaleString("pt-BR")}</>}
+                        {duration !== null && <> · {(duration / 1000).toFixed(2)}s</>}
+                        {exec.retryOf && <> · retry de #{exec.retryOf}</>}
+                      </div>
+                    </div>
+                    <Badge variant={isError ? "destructive" : isRunning ? "secondary" : "default"}>{status}</Badge>
+                    <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between">
           <CardTitle className="flex items-center gap-2"><Smartphone className="h-4 w-4" /> Instâncias Evolution</CardTitle>
           <Link to="/app/instances" className="text-xs text-primary hover:underline">Gerenciar →</Link>
         </CardHeader>
