@@ -716,6 +716,15 @@ function friendlyMode(mode?: string): string {
   }
 }
 
+function InfoTile({ label, value }: { label: string; value: ReactNode }) {
+  return (
+    <div className="rounded-md border bg-background p-2.5">
+      <div className="text-[10px] uppercase tracking-wider text-muted-foreground">{label}</div>
+      <div className="text-xs font-medium mt-0.5 truncate">{value}</div>
+    </div>
+  );
+}
+
 function prettyNodeType(type: string): string {
   if (!type) return "Etapa da automação";
   const last = type.split(".").pop() ?? type;
