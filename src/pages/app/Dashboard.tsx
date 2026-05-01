@@ -32,7 +32,7 @@ type N8nExecution = {
 type N8nExecutionDetail = N8nExecution & {
   data?: {
     resultData?: {
-      runData?: Record<string, Array<{ executionTime?: number; error?: { message?: string; description?: string }; data?: unknown; startTime?: number }>>;
+      runData?: Record<string, Array<{ executionTime?: number; error?: { message?: string; description?: string }; data?: { main?: Array<Array<{ json?: unknown; binary?: unknown }> | null> }; source?: Array<{ previousNode?: string } | null> | null; startTime?: number }>>;
       error?: { message?: string; description?: string; node?: { name?: string } };
       lastNodeExecuted?: string;
     };
@@ -422,6 +422,7 @@ export default function Dashboard() {
 }
 
 function ExecutionDetailView({ execution }: { execution: N8nExecutionDetail }) {
+  const [expandedNode, setExpandedNode] = useState<string | null>(null);
   const status = execution.status ?? (execution.finished ? "success" : "running");
   const isError = status === "error" || status === "failed" || status === "crashed";
   const isRunning = status === "running" || status === "new" || status === "waiting";
@@ -434,9 +435,26 @@ function ExecutionDetailView({ execution }: { execution: N8nExecutionDetail }) {
   const runData = execution.data?.resultData?.runData ?? {};
   const errorInfo = execution.data?.resultData?.error;
   const lastNode = execution.data?.resultData?.lastNodeExecuted;
+  const nodeTypeByName = new Map<string, string>(
+    (execution.workflowData?.nodes ?? []).map((n) => [String(n.name ?? ""), String(n.type ?? "")]),
+  );
   const nodeRuns = Object.entries(runData).map(([name, runs]) => {
     const run = Array.isArray(runs) ? runs[0] : undefined;
-    return { name, executionTime: run?.executionTime ?? 0, error: run?.error, hasData: !!run?.data };
+    const outputItems = run?.data?.main?.[0] ?? [];
+    const itemsCount = Array.isArray(outputItems) ? outputItems.length : 0;
+    const firstItem = Array.isArray(outputItems) && outputItems[0] ? outputItems[0]?.json : undefined;
+    const previousNode = run?.source?.[0]?.previousNode;
+    return {
+      name,
+      type: nodeTypeByName.get(name) ?? "",
+      executionTime: run?.executionTime ?? 0,
+      error: run?.error,
+      hasData: !!run?.data,
+      itemsCount,
+      firstItem,
+      output: run?.data?.main ?? null,
+      previousNode,
+    };
   });
 
   const totalNodes = execution.workflowData?.nodes?.length ?? nodeRuns.length;
@@ -525,27 +543,94 @@ function ExecutionDetailView({ execution }: { execution: N8nExecutionDetail }) {
           <div>
             <div className="text-sm font-semibold mb-2 flex items-center gap-2">
               <Workflow className="h-4 w-4" /> Etapas executadas
+              <span className="text-xs font-normal text-muted-foreground">· clique para ver entrada e saída</span>
             </div>
-            <ul className="rounded-lg border divide-y bg-card">
+            <ul className="rounded-lg border divide-y bg-card overflow-hidden">
               {nodeRuns.map((node, idx) => {
                 const failed = !!node.error;
+                const isOpen = expandedNode === `${node.name}-${idx}`;
+                const summary = describeNode(node, idx);
                 return (
-                  <li key={`${node.name}-${idx}`} className="flex items-center gap-3 px-3 py-2.5">
-                    <div className={`h-6 w-6 rounded-full grid place-items-center text-xs font-semibold shrink-0 ${
-                      failed ? "bg-destructive/15 text-destructive" : "bg-success/15 text-success"
-                    }`}>
-                      {failed ? <XCircle className="h-3.5 w-3.5" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="text-sm font-medium truncate">{node.name}</div>
-                      {failed && node.error?.message && (
-                        <div className="text-xs text-destructive truncate">{node.error.message}</div>
+                  <li key={`${node.name}-${idx}`}>
+                    <button
+                      type="button"
+                      onClick={() => setExpandedNode(isOpen ? null : `${node.name}-${idx}`)}
+                      className="w-full flex items-center gap-3 px-3 py-2.5 text-left hover:bg-muted/40 transition-colors"
+                      aria-expanded={isOpen}
+                    >
+                      <div className="h-6 w-6 rounded-full grid place-items-center bg-muted text-xs font-semibold shrink-0 tabular-nums">
+                        {idx + 1}
+                      </div>
+                      <div className={`h-6 w-6 rounded-full grid place-items-center text-xs font-semibold shrink-0 ${
+                        failed ? "bg-destructive/15 text-destructive" : "bg-success/15 text-success"
+                      }`}>
+                        {failed ? <XCircle className="h-3.5 w-3.5" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="text-sm font-medium truncate flex items-center gap-2">
+                          {node.name}
+                          <Badge variant="secondary" className="text-[10px] font-normal">
+                            {node.itemsCount} {node.itemsCount === 1 ? "item" : "itens"}
+                          </Badge>
+                        </div>
+                        <div className="text-xs text-muted-foreground truncate">{summary}</div>
+                      </div>
+                      {node.executionTime > 0 && (
+                        <span className="text-xs text-muted-foreground tabular-nums whitespace-nowrap">
+                          {formatDuration(node.executionTime)}
+                        </span>
                       )}
-                    </div>
-                    {node.executionTime > 0 && (
-                      <span className="text-xs text-muted-foreground tabular-nums whitespace-nowrap">
-                        {formatDuration(node.executionTime)}
-                      </span>
+                      <ChevronRight className={`h-4 w-4 text-muted-foreground transition-transform ${isOpen ? "rotate-90" : ""}`} />
+                    </button>
+                    {isOpen && (
+                      <div className="px-3 pb-4 pt-1 bg-muted/20 border-t space-y-3">
+                        <div className="grid sm:grid-cols-2 gap-3 text-xs">
+                          <InfoTile label="Tipo do nó" value={prettyNodeType(node.type)} />
+                          <InfoTile label="Recebido de" value={node.previousNode ?? (idx === 0 ? "Gatilho inicial" : "—")} />
+                        </div>
+
+                        {failed && node.error?.message && (
+                          <div className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-xs">
+                            <div className="font-semibold text-destructive flex items-center gap-1.5">
+                              <AlertCircle className="h-3.5 w-3.5" /> Por que falhou
+                            </div>
+                            <div className="mt-1 text-foreground">{node.error.message}</div>
+                            {node.error.description && node.error.description !== node.error.message && (
+                              <div className="mt-1 text-muted-foreground">{node.error.description}</div>
+                            )}
+                          </div>
+                        )}
+
+                        <div>
+                          <div className="text-xs font-semibold mb-1.5 flex items-center gap-1.5">
+                            <CheckCircle2 className="h-3.5 w-3.5 text-success" /> Saída desta etapa
+                          </div>
+                          {node.itemsCount === 0 ? (
+                            <div className="text-xs text-muted-foreground italic px-2 py-3 rounded-md border bg-background">
+                              Esta etapa não retornou dados (apenas executou uma ação).
+                            </div>
+                          ) : (
+                            <>
+                              <div className="text-xs text-muted-foreground mb-1.5">
+                                Produziu <span className="font-semibold text-foreground">{node.itemsCount}</span> {node.itemsCount === 1 ? "item" : "itens"} para a próxima etapa. Mostrando o primeiro:
+                              </div>
+                              <FieldsView value={node.firstItem} />
+                              <Collapsible>
+                                <CollapsibleTrigger asChild>
+                                  <button className="mt-2 text-xs text-muted-foreground hover:text-foreground flex items-center gap-1">
+                                    <Code2 className="h-3 w-3" /> Ver JSON completo
+                                  </button>
+                                </CollapsibleTrigger>
+                                <CollapsibleContent>
+                                  <pre className="mt-2 bg-background border rounded p-2 text-[11px] overflow-auto max-h-64 font-mono">
+                                    {JSON.stringify(node.output, null, 2)}
+                                  </pre>
+                                </CollapsibleContent>
+                              </Collapsible>
+                            </>
+                          )}
+                        </div>
+                      </div>
                     )}
                   </li>
                 );
@@ -626,6 +711,94 @@ function friendlyMode(mode?: string): string {
     case "error": return "Erro";
     default: return mode ?? "—";
   }
+}
+
+function prettyNodeType(type: string): string {
+  if (!type) return "Etapa";
+  const last = type.split(".").pop() ?? type;
+  const map: Record<string, string> = {
+    webhook: "Webhook (recebe gatilho HTTP)",
+    httpRequest: "HTTP Request (chama API externa)",
+    if: "Condição (decide o caminho)",
+    switch: "Roteador (vários caminhos)",
+    set: "Definir dados",
+    code: "Código JavaScript",
+    function: "Função personalizada",
+    merge: "Mesclar dados",
+    splitInBatches: "Dividir em lotes",
+    manualTrigger: "Disparo manual",
+    scheduleTrigger: "Disparo agendado",
+    emailSend: "Enviar e-mail",
+    respondToWebhook: "Responder ao webhook",
+  };
+  return map[last] ?? last.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase());
+}
+
+function describeNode(
+  node: { name: string; type: string; itemsCount: number; error?: { message?: string } | undefined; executionTime: number },
+  idx: number,
+): string {
+  if (node.error) return `Falhou: ${node.error.message ?? "erro desconhecido"}`;
+  const what = prettyNodeType(node.type);
+  if (node.itemsCount === 0) return `${what} · executou sem retornar dados`;
+  if (idx === 0) return `${what} · iniciou o fluxo com ${node.itemsCount} ${node.itemsCount === 1 ? "item" : "itens"}`;
+  return `${what} · entregou ${node.itemsCount} ${node.itemsCount === 1 ? "item" : "itens"} adiante`;
+}
+
+function InfoTile({ label, value }: { label: string; value: ReactNode }) {
+  return (
+    <div className="rounded-md border bg-background p-2.5">
+      <div className="text-[10px] uppercase tracking-wider text-muted-foreground">{label}</div>
+      <div className="text-xs font-medium mt-0.5 truncate">{value}</div>
+    </div>
+  );
+}
+
+function FieldsView({ value }: { value: unknown }) {
+  if (value === null || value === undefined) {
+    return <div className="text-xs text-muted-foreground italic px-2 py-3 rounded-md border bg-background">Sem campos retornados.</div>;
+  }
+  if (typeof value !== "object") {
+    return (
+      <div className="rounded-md border bg-background p-2 text-xs font-mono break-all">
+        {String(value)}
+      </div>
+    );
+  }
+  const entries = Object.entries(value as Record<string, unknown>).slice(0, 12);
+  if (entries.length === 0) {
+    return <div className="text-xs text-muted-foreground italic px-2 py-3 rounded-md border bg-background">Objeto vazio.</div>;
+  }
+  return (
+    <div className="rounded-md border bg-background divide-y">
+      {entries.map(([k, v]) => (
+        <div key={k} className="flex gap-3 px-2.5 py-1.5 text-xs">
+          <span className="font-mono text-muted-foreground min-w-[120px] max-w-[40%] truncate">{k}</span>
+          <span className="font-mono text-foreground truncate flex-1" title={typeof v === "object" ? JSON.stringify(v) : String(v)}>
+            {formatFieldValue(v)}
+          </span>
+        </div>
+      ))}
+      {Object.keys(value as Record<string, unknown>).length > entries.length && (
+        <div className="px-2.5 py-1.5 text-[11px] text-muted-foreground italic">
+          + {Object.keys(value as Record<string, unknown>).length - entries.length} campos adicionais (ver JSON completo)
+        </div>
+      )}
+    </div>
+  );
+}
+
+function formatFieldValue(v: unknown): string {
+  if (v === null) return "null";
+  if (v === undefined) return "—";
+  if (typeof v === "string") return v.length > 120 ? `${v.slice(0, 120)}…` : v;
+  if (typeof v === "number" || typeof v === "boolean") return String(v);
+  if (Array.isArray(v)) return `[ ${v.length} ${v.length === 1 ? "item" : "itens"} ]`;
+  if (typeof v === "object") {
+    const keys = Object.keys(v as Record<string, unknown>);
+    return `{ ${keys.slice(0, 3).join(", ")}${keys.length > 3 ? ", …" : ""} }`;
+  }
+  return String(v);
 }
 
 function DetailRow({ label, value }: { label: string; value: ReactNode }) {
