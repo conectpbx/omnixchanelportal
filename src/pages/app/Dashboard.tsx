@@ -543,27 +543,94 @@ function ExecutionDetailView({ execution }: { execution: N8nExecutionDetail }) {
           <div>
             <div className="text-sm font-semibold mb-2 flex items-center gap-2">
               <Workflow className="h-4 w-4" /> Etapas executadas
+              <span className="text-xs font-normal text-muted-foreground">· clique para ver entrada e saída</span>
             </div>
-            <ul className="rounded-lg border divide-y bg-card">
+            <ul className="rounded-lg border divide-y bg-card overflow-hidden">
               {nodeRuns.map((node, idx) => {
                 const failed = !!node.error;
+                const isOpen = expandedNode === `${node.name}-${idx}`;
+                const summary = describeNode(node, idx);
                 return (
-                  <li key={`${node.name}-${idx}`} className="flex items-center gap-3 px-3 py-2.5">
-                    <div className={`h-6 w-6 rounded-full grid place-items-center text-xs font-semibold shrink-0 ${
-                      failed ? "bg-destructive/15 text-destructive" : "bg-success/15 text-success"
-                    }`}>
-                      {failed ? <XCircle className="h-3.5 w-3.5" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="text-sm font-medium truncate">{node.name}</div>
-                      {failed && node.error?.message && (
-                        <div className="text-xs text-destructive truncate">{node.error.message}</div>
+                  <li key={`${node.name}-${idx}`}>
+                    <button
+                      type="button"
+                      onClick={() => setExpandedNode(isOpen ? null : `${node.name}-${idx}`)}
+                      className="w-full flex items-center gap-3 px-3 py-2.5 text-left hover:bg-muted/40 transition-colors"
+                      aria-expanded={isOpen}
+                    >
+                      <div className="h-6 w-6 rounded-full grid place-items-center bg-muted text-xs font-semibold shrink-0 tabular-nums">
+                        {idx + 1}
+                      </div>
+                      <div className={`h-6 w-6 rounded-full grid place-items-center text-xs font-semibold shrink-0 ${
+                        failed ? "bg-destructive/15 text-destructive" : "bg-success/15 text-success"
+                      }`}>
+                        {failed ? <XCircle className="h-3.5 w-3.5" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="text-sm font-medium truncate flex items-center gap-2">
+                          {node.name}
+                          <Badge variant="secondary" className="text-[10px] font-normal">
+                            {node.itemsCount} {node.itemsCount === 1 ? "item" : "itens"}
+                          </Badge>
+                        </div>
+                        <div className="text-xs text-muted-foreground truncate">{summary}</div>
+                      </div>
+                      {node.executionTime > 0 && (
+                        <span className="text-xs text-muted-foreground tabular-nums whitespace-nowrap">
+                          {formatDuration(node.executionTime)}
+                        </span>
                       )}
-                    </div>
-                    {node.executionTime > 0 && (
-                      <span className="text-xs text-muted-foreground tabular-nums whitespace-nowrap">
-                        {formatDuration(node.executionTime)}
-                      </span>
+                      <ChevronRight className={`h-4 w-4 text-muted-foreground transition-transform ${isOpen ? "rotate-90" : ""}`} />
+                    </button>
+                    {isOpen && (
+                      <div className="px-3 pb-4 pt-1 bg-muted/20 border-t space-y-3">
+                        <div className="grid sm:grid-cols-2 gap-3 text-xs">
+                          <InfoTile label="Tipo do nó" value={prettyNodeType(node.type)} />
+                          <InfoTile label="Recebido de" value={node.previousNode ?? (idx === 0 ? "Gatilho inicial" : "—")} />
+                        </div>
+
+                        {failed && node.error?.message && (
+                          <div className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-xs">
+                            <div className="font-semibold text-destructive flex items-center gap-1.5">
+                              <AlertCircle className="h-3.5 w-3.5" /> Por que falhou
+                            </div>
+                            <div className="mt-1 text-foreground">{node.error.message}</div>
+                            {node.error.description && node.error.description !== node.error.message && (
+                              <div className="mt-1 text-muted-foreground">{node.error.description}</div>
+                            )}
+                          </div>
+                        )}
+
+                        <div>
+                          <div className="text-xs font-semibold mb-1.5 flex items-center gap-1.5">
+                            <CheckCircle2 className="h-3.5 w-3.5 text-success" /> Saída desta etapa
+                          </div>
+                          {node.itemsCount === 0 ? (
+                            <div className="text-xs text-muted-foreground italic px-2 py-3 rounded-md border bg-background">
+                              Esta etapa não retornou dados (apenas executou uma ação).
+                            </div>
+                          ) : (
+                            <>
+                              <div className="text-xs text-muted-foreground mb-1.5">
+                                Produziu <span className="font-semibold text-foreground">{node.itemsCount}</span> {node.itemsCount === 1 ? "item" : "itens"} para a próxima etapa. Mostrando o primeiro:
+                              </div>
+                              <FieldsView value={node.firstItem} />
+                              <Collapsible>
+                                <CollapsibleTrigger asChild>
+                                  <button className="mt-2 text-xs text-muted-foreground hover:text-foreground flex items-center gap-1">
+                                    <Code2 className="h-3 w-3" /> Ver JSON completo
+                                  </button>
+                                </CollapsibleTrigger>
+                                <CollapsibleContent>
+                                  <pre className="mt-2 bg-background border rounded p-2 text-[11px] overflow-auto max-h-64 font-mono">
+                                    {JSON.stringify(node.output, null, 2)}
+                                  </pre>
+                                </CollapsibleContent>
+                              </Collapsible>
+                            </>
+                          )}
+                        </div>
+                      </div>
                     )}
                   </li>
                 );
