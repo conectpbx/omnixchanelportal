@@ -111,6 +111,27 @@ Deno.serve(async (req) => {
     }
   }
 
+  if (operation === "executions" || operation === "execution_detail") {
+    try {
+      if (operation === "execution_detail") {
+        const detail = await n8nRequest(`/api/v1/executions/${body.execution_id}?includeData=true`);
+        return jsonResponse({ ok: true, execution: detail });
+      }
+      const params = new URLSearchParams();
+      params.set("limit", String(Math.min(Math.max(body.limit ?? 25, 1), 100)));
+      if (workflowId) {
+        const { data: wf } = await admin.from("automation_workflows").select("n8n_workflow_id").eq("id", workflowId).eq("organization_id", organizationId).maybeSingle();
+        if (wf?.n8n_workflow_id) params.set("workflowId", String(wf.n8n_workflow_id));
+      }
+      const response = await n8nRequest(`/api/v1/executions?${params.toString()}`);
+      const executions = Array.isArray(response) ? response : response.data ?? [];
+      return jsonResponse({ ok: true, executions });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Erro desconhecido";
+      return jsonResponse({ error: message }, 500);
+    }
+  }
+
   const { data: workflow, error: workflowErr } = await admin
     .from("automation_workflows")
     .select("*")
