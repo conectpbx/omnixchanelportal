@@ -15,7 +15,7 @@ export default function Messages() {
   const [instances, setInstances] = useState<InstanceOption[]>([]);
   const [filter, setFilter] = useState("");
   const [instanceFilter, setInstanceFilter] = useState("all");
-  const [conversationFilter, setConversationFilter] = useState("all");
+  const [conversationFilter, setConversationFilter] = useState("groups");
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -67,9 +67,9 @@ export default function Messages() {
         <Select value={conversationFilter} onValueChange={setConversationFilter}>
           <SelectTrigger><SelectValue placeholder="Tipo" /></SelectTrigger>
           <SelectContent>
+            <SelectItem value="groups">Grupos</SelectItem>
+            <SelectItem value="individual">Grupo (individual)</SelectItem>
             <SelectItem value="all">Grupos e individuais</SelectItem>
-            <SelectItem value="groups">Somente grupos</SelectItem>
-            <SelectItem value="individual">Somente individuais</SelectItem>
           </SelectContent>
         </Select>
       </div>
