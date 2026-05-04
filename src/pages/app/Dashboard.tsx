@@ -94,6 +94,16 @@ export default function Dashboard() {
       setWorkflowLogs(logRows);
       setLoading(false);
     })();
+
+    const ch = supabase.channel(`dash-msgs:${organizationId}`)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "evolution_messages", filter: `organization_id=eq.${organizationId}` },
+        () => setKpi((prev) => ({ ...prev, messages: prev.messages + 1 }))
+      )
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "event_logs", filter: `organization_id=eq.${organizationId}` },
+        (p) => setRecent((prev) => [p.new as EventLog, ...prev].slice(0, 8))
+      )
+      .subscribe();
+    return () => { supabase.removeChannel(ch); };
   }, [organizationId]);
 
   const fetchEvolutionInstances = async () => {
