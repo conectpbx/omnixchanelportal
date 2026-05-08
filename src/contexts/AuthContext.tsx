@@ -66,7 +66,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setIsSuperAdmin(!!admin);
     const m = (mems ?? []) as unknown as Membership[];
     setMemberships(m);
-    if (!activeOrgId && m.length > 0) {
+    const stored = localStorage.getItem("ch.activeOrg");
+    const validStored = stored && m.some((x) => x.organization_id === stored);
+    if (!validStored && m.length > 0) {
       setActiveOrgId(m[0].organization_id);
     }
   };
