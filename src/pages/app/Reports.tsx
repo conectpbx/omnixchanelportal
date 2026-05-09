@@ -8,6 +8,8 @@ import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGri
 type DaySeries = { day: string; mensagens: number; tickets: number };
 type RuleSeries = { name: string; execucoes: number; disparos: number };
 type N8nDaySeries = { day: string; sucesso: number; erros: number; execucoes: number; syncs: number };
+type N8nTicketDaySeries = { day: string; criados: number; comentados: number };
+type TicketEventRow = { event_type: string; created_at: string };
 type N8nActionSeries = { action: string; sucesso: number; erros: number; total: number };
 type WorkflowHealthSeries = { status: string; total: number };
 type WorkflowLog = { workflow_id: string | null; action: string; status: string; created_at: string };
