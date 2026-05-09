@@ -152,14 +152,26 @@ export default function Rules() {
     <div className="space-y-6 animate-fade-up">
       <div className="flex items-end justify-between flex-wrap gap-3">
         <div>
+          <div className="flex items-center gap-2 text-xs text-muted-foreground mb-1">
+            <Building2 className="h-3.5 w-3.5" />
+            <span>Organização</span>
+            <span className="font-medium text-foreground">{organization?.name ?? "—"}</span>
+            <span>›</span>
+            <Workflow className="h-3.5 w-3.5" />
+            <span>Workflows</span>
+            {role && <Badge variant="outline" className="ml-2 capitalize">papel: {role}</Badge>}
+          </div>
           <h1 className="text-2xl md:text-3xl font-bold tracking-tight">Regras de automação</h1>
-          <p className="text-muted-foreground mt-1">Workflows visuais sincronizados com n8n e regras legadas para tickets no Zoho Desk.</p>
+          <p className="text-muted-foreground mt-1">Workflows visuais sincronizados com n8n e regras legadas. Acesso restrito aos membros desta organização.</p>
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" onClick={importN8nWorkflows}><DownloadCloud className="mr-2 h-4 w-4" /> Importar do n8n</Button>
-          <Button variant="outline" onClick={() => openWorkflowEditor()}><Workflow className="mr-2 h-4 w-4" /> Novo workflow</Button>
+          {!canEdit && (
+            <Badge variant="secondary" className="gap-1"><Lock className="h-3 w-3" /> somente leitura</Badge>
+          )}
+          <Button variant="outline" onClick={importN8nWorkflows} disabled={!canEdit}><DownloadCloud className="mr-2 h-4 w-4" /> Importar do n8n</Button>
+          <Button variant="outline" onClick={() => openWorkflowEditor()} disabled={!canEdit}><Workflow className="mr-2 h-4 w-4" /> Novo workflow</Button>
           <Dialog open={open} onOpenChange={setOpen}>
-            <DialogTrigger asChild><Button><Plus className="mr-2 h-4 w-4" /> Nova regra</Button></DialogTrigger>
+            <DialogTrigger asChild><Button disabled={!canManage}><Plus className="mr-2 h-4 w-4" /> Nova regra</Button></DialogTrigger>
             <DialogContent className="max-w-2xl">
               <DialogHeader><DialogTitle>Nova regra legada</DialogTitle><DialogDescription>Crie uma regra simples local para mensagens e tickets.</DialogDescription></DialogHeader>
               <form onSubmit={onCreate} className="space-y-4">
