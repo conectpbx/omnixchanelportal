@@ -12,7 +12,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, Dialog
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { WorkflowEditor, getStarterWorkflow, type WorkflowFlowNode } from "@/components/workflows/WorkflowEditor";
-import { DownloadCloud, Play, Plus, RefreshCw, Trash2, Workflow } from "lucide-react";
+import { DownloadCloud, Play, Plus, RefreshCw, Trash2, Workflow, Building2, Lock } from "lucide-react";
+import { useHasMinRole } from "@/hooks/useActiveOrg";
 import { toast } from "sonner";
 import type { Edge } from "@xyflow/react";
 
