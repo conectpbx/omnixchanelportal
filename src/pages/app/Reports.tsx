@@ -27,6 +27,7 @@ export default function Reports() {
   const [n8nSeries, setN8nSeries] = useState<N8nDaySeries[]>([]);
   const [n8nActions, setN8nActions] = useState<N8nActionSeries[]>([]);
   const [workflowHealth, setWorkflowHealth] = useState<WorkflowHealthSeries[]>([]);
+  const [n8nTicketSeries, setN8nTicketSeries] = useState<N8nTicketDaySeries[]>([]);
   const [instances, setInstances] = useState<InstanceOption[]>([]);
   const [instanceFilter, setInstanceFilter] = useState("all");
   const [conversationFilter, setConversationFilter] = useState("all");
