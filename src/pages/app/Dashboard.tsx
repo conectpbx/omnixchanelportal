@@ -207,6 +207,11 @@ export default function Dashboard() {
         <KpiCard icon={RefreshCw} label="Sync pendente" value={kpi.pendingSync} loading={loading} variant={kpi.pendingSync > 0 ? "warning" : "default"} />
       </div>
 
+      <div className="grid md:grid-cols-2 gap-4">
+        <KpiCard icon={Ticket} label="Tickets criados via n8n (7d)" value={kpi.n8nTickets} loading={loading} />
+        <KpiCard icon={MessageSquare} label="Tickets comentados via n8n (7d)" value={kpi.n8nComments} loading={loading} />
+      </div>
+
       <Card>
         <CardHeader className="flex flex-row items-center justify-between">
           <CardTitle className="flex items-center gap-2"><Workflow className="h-4 w-4" /> Saúde dos workflows n8n</CardTitle>
