@@ -104,6 +104,20 @@ export default function Reports() {
         { status: "Pendentes", total: workflowRows.filter((w) => !w.n8n_workflow_id || !w.last_synced_at || new Date(w.updated_at) > new Date(w.last_synced_at)).length },
       ]);
 
+      const ticketDays: Record<string, N8nTicketDaySeries> = {};
+      for (let i = 13; i >= 0; i--) {
+        const d = new Date(); d.setDate(d.getDate() - i);
+        const key = d.toISOString().slice(0, 10);
+        ticketDays[key] = { day: key.slice(5), criados: 0, comentados: 0 };
+      }
+      ((tEvents ?? []) as TicketEventRow[]).forEach((ev) => {
+        const k = (ev.created_at as string).slice(0, 10);
+        if (!ticketDays[k]) return;
+        if (ev.event_type === "n8n_created") ticketDays[k].criados++;
+        else if (ev.event_type === "n8n_commented") ticketDays[k].comentados++;
+      });
+      setN8nTicketSeries(Object.values(ticketDays));
+
       // By rule
       const rmap = new Map<string, { matched: number; total: number }>();
       executionRows.forEach((e) => {
