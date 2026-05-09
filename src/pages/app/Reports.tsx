@@ -39,13 +39,14 @@ export default function Reports() {
       let msgQuery = supabase.from("evolution_messages").select("id, created_at, instance_id, is_group").eq("organization_id", organizationId).gte("created_at", since);
       if (instanceFilter !== "all") msgQuery = msgQuery.eq("instance_id", instanceFilter);
       if (conversationFilter !== "all") msgQuery = msgQuery.eq("is_group", conversationFilter === "groups");
-      const [{ data: msgs }, { data: tk }, { data: execs }, { data: workflowLogs }, { data: workflows }, { data: inst }] = await Promise.all([
+      const [{ data: msgs }, { data: tk }, { data: execs }, { data: workflowLogs }, { data: workflows }, { data: inst }, { data: tEvents }] = await Promise.all([
         msgQuery,
         supabase.from("zoho_tickets").select("created_at, status, message_id").eq("organization_id", organizationId).gte("created_at", since),
         supabase.from("rule_executions").select("rule_id, matched, executed_at, message_id").eq("organization_id", organizationId).gte("executed_at", since),
         supabase.from("automation_workflow_logs").select("workflow_id, action, status, created_at").eq("organization_id", organizationId).gte("created_at", since),
         supabase.from("automation_workflows").select("id, name, is_active, n8n_workflow_id, last_synced_at, updated_at").eq("organization_id", organizationId),
         supabase.from("evolution_instances").select("id, name, instance_name").eq("organization_id", organizationId).order("name", { ascending: true }),
+        supabase.from("ticket_events").select("event_type, created_at").eq("organization_id", organizationId).in("event_type", ["n8n_created", "n8n_commented"]).gte("created_at", since),
       ]);
       const messageRows = (msgs ?? []) as MessageRow[];
       const filteredMessageIds = new Set(messageRows.map((m) => m.id));
