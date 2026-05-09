@@ -8,6 +8,8 @@ import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGri
 type DaySeries = { day: string; mensagens: number; tickets: number };
 type RuleSeries = { name: string; execucoes: number; disparos: number };
 type N8nDaySeries = { day: string; sucesso: number; erros: number; execucoes: number; syncs: number };
+type N8nTicketDaySeries = { day: string; criados: number; comentados: number };
+type TicketEventRow = { event_type: string; created_at: string };
 type N8nActionSeries = { action: string; sucesso: number; erros: number; total: number };
 type WorkflowHealthSeries = { status: string; total: number };
 type WorkflowLog = { workflow_id: string | null; action: string; status: string; created_at: string };
@@ -25,6 +27,7 @@ export default function Reports() {
   const [n8nSeries, setN8nSeries] = useState<N8nDaySeries[]>([]);
   const [n8nActions, setN8nActions] = useState<N8nActionSeries[]>([]);
   const [workflowHealth, setWorkflowHealth] = useState<WorkflowHealthSeries[]>([]);
+  const [n8nTicketSeries, setN8nTicketSeries] = useState<N8nTicketDaySeries[]>([]);
   const [instances, setInstances] = useState<InstanceOption[]>([]);
   const [instanceFilter, setInstanceFilter] = useState("all");
   const [conversationFilter, setConversationFilter] = useState("all");
@@ -36,13 +39,14 @@ export default function Reports() {
       let msgQuery = supabase.from("evolution_messages").select("id, created_at, instance_id, is_group").eq("organization_id", organizationId).gte("created_at", since);
       if (instanceFilter !== "all") msgQuery = msgQuery.eq("instance_id", instanceFilter);
       if (conversationFilter !== "all") msgQuery = msgQuery.eq("is_group", conversationFilter === "groups");
-      const [{ data: msgs }, { data: tk }, { data: execs }, { data: workflowLogs }, { data: workflows }, { data: inst }] = await Promise.all([
+      const [{ data: msgs }, { data: tk }, { data: execs }, { data: workflowLogs }, { data: workflows }, { data: inst }, { data: tEvents }] = await Promise.all([
         msgQuery,
         supabase.from("zoho_tickets").select("created_at, status, message_id").eq("organization_id", organizationId).gte("created_at", since),
         supabase.from("rule_executions").select("rule_id, matched, executed_at, message_id").eq("organization_id", organizationId).gte("executed_at", since),
         supabase.from("automation_workflow_logs").select("workflow_id, action, status, created_at").eq("organization_id", organizationId).gte("created_at", since),
         supabase.from("automation_workflows").select("id, name, is_active, n8n_workflow_id, last_synced_at, updated_at").eq("organization_id", organizationId),
         supabase.from("evolution_instances").select("id, name, instance_name").eq("organization_id", organizationId).order("name", { ascending: true }),
+        supabase.from("ticket_events").select("event_type, created_at").eq("organization_id", organizationId).in("event_type", ["n8n_created", "n8n_commented"]).gte("created_at", since),
       ]);
       const messageRows = (msgs ?? []) as MessageRow[];
       const filteredMessageIds = new Set(messageRows.map((m) => m.id));
@@ -99,6 +103,20 @@ export default function Reports() {
         { status: "Sincronizados", total: workflowRows.filter((w) => w.n8n_workflow_id && w.last_synced_at && new Date(w.last_synced_at) >= new Date(w.updated_at)).length },
         { status: "Pendentes", total: workflowRows.filter((w) => !w.n8n_workflow_id || !w.last_synced_at || new Date(w.updated_at) > new Date(w.last_synced_at)).length },
       ]);
+
+      const ticketDays: Record<string, N8nTicketDaySeries> = {};
+      for (let i = 13; i >= 0; i--) {
+        const d = new Date(); d.setDate(d.getDate() - i);
+        const key = d.toISOString().slice(0, 10);
+        ticketDays[key] = { day: key.slice(5), criados: 0, comentados: 0 };
+      }
+      ((tEvents ?? []) as TicketEventRow[]).forEach((ev) => {
+        const k = (ev.created_at as string).slice(0, 10);
+        if (!ticketDays[k]) return;
+        if (ev.event_type === "n8n_created") ticketDays[k].criados++;
+        else if (ev.event_type === "n8n_commented") ticketDays[k].comentados++;
+      });
+      setN8nTicketSeries(Object.values(ticketDays));
 
       // By rule
       const rmap = new Map<string, { matched: number; total: number }>();
@@ -212,6 +230,22 @@ export default function Reports() {
               </BarChart>
             </ResponsiveContainer>
           )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader><CardTitle>n8n · Tickets criados e comentados (via workflow)</CardTitle></CardHeader>
+        <CardContent className="h-72">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={n8nTicketSeries}>
+              <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+              <XAxis dataKey="day" stroke="hsl(var(--muted-foreground))" fontSize={12} />
+              <YAxis allowDecimals={false} stroke="hsl(var(--muted-foreground))" fontSize={12} />
+              <Tooltip contentStyle={{ background: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: 8 }} />
+              <Bar dataKey="criados" name="Tickets criados via n8n" fill="hsl(var(--primary))" radius={[4,4,0,0]} />
+              <Bar dataKey="comentados" name="Tickets comentados via n8n" fill="hsl(var(--accent))" radius={[4,4,0,0]} />
+            </BarChart>
+          </ResponsiveContainer>
         </CardContent>
       </Card>
 
