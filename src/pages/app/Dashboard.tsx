@@ -44,7 +44,7 @@ type N8nExecutionDetail = N8nExecution & {
 export default function Dashboard() {
   const { organizationId, organization, role } = useActiveOrg();
   const [loading, setLoading] = useState(true);
-  const [kpi, setKpi] = useState({ messages: 0, rules: 0, tickets: 0, errors: 0, workflows: 0, activeWorkflows: 0, n8nExecutions: 0, n8nErrors: 0, n8nSuccessRate: 100, pendingSync: 0 });
+  const [kpi, setKpi] = useState({ messages: 0, rules: 0, tickets: 0, errors: 0, workflows: 0, activeWorkflows: 0, n8nExecutions: 0, n8nErrors: 0, n8nSuccessRate: 100, pendingSync: 0, n8nTickets: 0, n8nComments: 0 });
   const [recent, setRecent] = useState<EventLog[]>([]);
   const [instances, setInstances] = useState<InstanceRow[]>([]);
   const [workflowLogs, setWorkflowLogs] = useState<WorkflowLog[]>([]);
