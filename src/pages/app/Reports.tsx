@@ -234,6 +234,22 @@ export default function Reports() {
       </Card>
 
       <Card>
+        <CardHeader><CardTitle>n8n · Tickets criados e comentados (via workflow)</CardTitle></CardHeader>
+        <CardContent className="h-72">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={n8nTicketSeries}>
+              <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+              <XAxis dataKey="day" stroke="hsl(var(--muted-foreground))" fontSize={12} />
+              <YAxis allowDecimals={false} stroke="hsl(var(--muted-foreground))" fontSize={12} />
+              <Tooltip contentStyle={{ background: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: 8 }} />
+              <Bar dataKey="criados" name="Tickets criados via n8n" fill="hsl(var(--primary))" radius={[4,4,0,0]} />
+              <Bar dataKey="comentados" name="Tickets comentados via n8n" fill="hsl(var(--accent))" radius={[4,4,0,0]} />
+            </BarChart>
+          </ResponsiveContainer>
+        </CardContent>
+      </Card>
+
+      <Card>
         <CardHeader><CardTitle>Performance por regra</CardTitle></CardHeader>
         <CardContent className="h-72">
           {byRule.length === 0 ? (
