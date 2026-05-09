@@ -62,7 +62,7 @@ export default function Dashboard() {
     (async () => {
       setLoading(true);
       const since = new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString();
-      const [m, r, t, e, recents, inst, workflows, n8nLogs] = await Promise.all([
+      const [m, r, t, e, recents, inst, workflows, n8nLogs, nt, nc] = await Promise.all([
         supabase.from("evolution_messages").select("*", { count: "exact", head: true }).eq("organization_id", organizationId).gte("created_at", since),
         supabase.from("automation_rules").select("*", { count: "exact", head: true }).eq("organization_id", organizationId).eq("is_active", true),
         supabase.from("zoho_tickets").select("*", { count: "exact", head: true }).eq("organization_id", organizationId).gte("created_at", since),
@@ -71,6 +71,8 @@ export default function Dashboard() {
         supabase.from("evolution_instances").select("id, name, instance_name, status, last_polled_at, last_seen_at, poll_interval_sec").eq("organization_id", organizationId).order("created_at", { ascending: false }),
         supabase.from("automation_workflows").select("id, name, is_active, n8n_workflow_id, last_synced_at, updated_at").eq("organization_id", organizationId),
         supabase.from("automation_workflow_logs").select("id, workflow_id, action, status, message, created_at").eq("organization_id", organizationId).gte("created_at", since).order("created_at", { ascending: false }).limit(10),
+        supabase.from("ticket_events").select("*", { count: "exact", head: true }).eq("organization_id", organizationId).eq("event_type", "n8n_created").gte("created_at", since),
+        supabase.from("ticket_events").select("*", { count: "exact", head: true }).eq("organization_id", organizationId).eq("event_type", "n8n_commented").gte("created_at", since),
       ]);
       const workflowRows = (workflows.data ?? []) as WorkflowRow[];
       const logRows = (n8nLogs.data ?? []) as WorkflowLog[];
@@ -88,6 +90,8 @@ export default function Dashboard() {
         n8nErrors,
         n8nSuccessRate: n8nTotal ? Math.round((n8nSuccesses / n8nTotal) * 100) : 100,
         pendingSync: workflowRows.filter((workflow) => !workflow.n8n_workflow_id || !workflow.last_synced_at || new Date(workflow.updated_at) > new Date(workflow.last_synced_at)).length,
+        n8nTickets: nt.count ?? 0,
+        n8nComments: nc.count ?? 0,
       });
       setRecent(recents.data ?? []);
       setInstances(inst.data ?? []);
