@@ -36,7 +36,9 @@ type FlowState = { nodes: WorkflowFlowNode[]; edges: Edge[]; n8nPayload: { nodes
 const db = supabase as any;
 
 export default function Rules() {
-  const { organizationId } = useActiveOrg();
+  const { organizationId, organization, role } = useActiveOrg();
+  const canEdit = useHasMinRole("agent");
+  const canManage = useHasMinRole("admin");
   const [rules, setRules] = useState<any[]>([]);
   const [workflows, setWorkflows] = useState<WorkflowRecord[]>([]);
   const [logs, setLogs] = useState<WorkflowLog[]>([]);
