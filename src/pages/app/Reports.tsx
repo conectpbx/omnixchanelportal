@@ -157,6 +157,10 @@ export default function Reports() {
   const [instanceFilter, setInstanceFilter] = useState("all");
   const [conversationFilter, setConversationFilter] = useState("all");
   const [period, setPeriod] = useState("14");
+  const [ticketStatusFilter, setTicketStatusFilter] = useState("all");
+  const [ticketSearch, setTicketSearch] = useState("");
+  const [ticketDateFrom, setTicketDateFrom] = useState("");
+  const [ticketDateTo, setTicketDateTo] = useState("");
 
   useEffect(() => {
     if (!organizationId) return;
