@@ -14,6 +14,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { WorkflowEditor, getStarterWorkflow, type WorkflowFlowNode } from "@/components/workflows/WorkflowEditor";
 import { DownloadCloud, Play, Plus, RefreshCw, Trash2, Workflow, Building2, Lock } from "lucide-react";
 import { useHasMinRole } from "@/hooks/useActiveOrg";
+import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 import type { Edge } from "@xyflow/react";
 
@@ -37,8 +38,10 @@ const db = supabase as any;
 
 export default function Rules() {
   const { organizationId, organization, role } = useActiveOrg();
-  const canEdit = useHasMinRole("agent");
-  const canManage = useHasMinRole("admin");
+  const { isSuperAdmin } = useAuth();
+  const canEdit = isSuperAdmin;
+  const canManage = isSuperAdmin;
+  const canRun = useHasMinRole("agent");
   const [rules, setRules] = useState<any[]>([]);
   const [workflows, setWorkflows] = useState<WorkflowRecord[]>([]);
   const [logs, setLogs] = useState<WorkflowLog[]>([]);
@@ -193,16 +196,18 @@ export default function Rules() {
 
       <Dialog open={workflowOpen} onOpenChange={setWorkflowOpen}>
         <DialogContent className="max-w-[1180px] max-h-[92vh] overflow-y-auto">
-          <DialogHeader><DialogTitle>{editingWorkflow ? "Editar workflow" : "Novo workflow"}</DialogTitle><DialogDescription>Monte o fluxo visual, salve no sistema e sincronize com o n8n.</DialogDescription></DialogHeader>
+          <DialogHeader><DialogTitle>{editingWorkflow ? (canEdit ? "Editar workflow" : "Visualizar workflow") : "Novo workflow"}</DialogTitle><DialogDescription>{canEdit ? "Monte o fluxo visual, salve no sistema e sincronize com o n8n." : "Visualização somente leitura — edição liberada apenas para super usuário."}</DialogDescription></DialogHeader>
           <form onSubmit={saveWorkflow} className="space-y-4">
-            <div className="grid md:grid-cols-[1fr_1fr_auto] gap-4 items-end">
-              <div><Label>Nome</Label><Input name="workflow_name" required maxLength={100} defaultValue={editingWorkflow?.name ?? "Atendimento WhatsApp → Ticket"} /></div>
-              <div><Label>Descrição</Label><Input name="workflow_description" maxLength={220} defaultValue={editingWorkflow?.description ?? ""} /></div>
-              <div className="flex items-center gap-2 pb-2"><Switch name="workflow_active" defaultChecked={editingWorkflow?.is_active ?? true} /><Label>Ativo</Label></div>
-            </div>
-            <WorkflowEditor nodes={flowState.nodes} edges={flowState.edges} onChange={(nodes, edges, n8nPayload) => setFlowState({ nodes, edges, n8nPayload })} />
-            <div><Label>JSON n8n gerado</Label><Textarea readOnly value={workflowJsonPreview} rows={6} className="font-mono text-xs" /></div>
-            <DialogFooter><Button type="submit">Salvar workflow</Button></DialogFooter>
+            <fieldset disabled={!canEdit} className="space-y-4 disabled:opacity-90">
+              <div className="grid md:grid-cols-[1fr_1fr_auto] gap-4 items-end">
+                <div><Label>Nome</Label><Input name="workflow_name" required maxLength={100} defaultValue={editingWorkflow?.name ?? "Atendimento WhatsApp → Ticket"} /></div>
+                <div><Label>Descrição</Label><Input name="workflow_description" maxLength={220} defaultValue={editingWorkflow?.description ?? ""} /></div>
+                <div className="flex items-center gap-2 pb-2"><Switch name="workflow_active" defaultChecked={editingWorkflow?.is_active ?? true} /><Label>Ativo</Label></div>
+              </div>
+              <WorkflowEditor nodes={flowState.nodes} edges={flowState.edges} onChange={(nodes, edges, n8nPayload) => setFlowState({ nodes, edges, n8nPayload })} />
+              <div><Label>JSON n8n gerado</Label><Textarea readOnly value={workflowJsonPreview} rows={6} className="font-mono text-xs" /></div>
+            </fieldset>
+            <DialogFooter>{canEdit ? <Button type="submit">Salvar workflow</Button> : <Button type="button" variant="outline" onClick={() => setWorkflowOpen(false)}>Fechar</Button>}</DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
@@ -211,7 +216,7 @@ export default function Rules() {
         <TabsList><TabsTrigger value="workflows">Workflows n8n</TabsTrigger><TabsTrigger value="legacy">Regras legadas</TabsTrigger><TabsTrigger value="logs">Logs</TabsTrigger></TabsList>
         <TabsContent value="workflows" className="space-y-3">
           {loading ? <p className="text-sm text-muted-foreground">Carregando...</p> : workflows.length === 0 ? <Card><CardContent className="py-12 text-center"><Workflow className="h-10 w-10 mx-auto text-muted-foreground mb-3" /><p className="text-muted-foreground">Nenhum workflow visual criado.</p></CardContent></Card> : workflows.map((workflow) => (
-            <Card key={workflow.id}><CardHeader className="flex flex-row items-start justify-between gap-3"><div><CardTitle className="text-base flex items-center gap-2 flex-wrap">{workflow.name}<Badge variant={workflow.is_active ? "default" : "secondary"}>{workflow.is_active ? "ativo" : "inativo"}</Badge>{workflow.n8n_workflow_id && <Badge variant="outline">n8n #{workflow.n8n_workflow_id}</Badge>}<Badge variant="outline" className="gap-1"><Building2 className="h-3 w-3" /> {organization?.name ?? "org"}</Badge></CardTitle>{workflow.description && <p className="text-sm text-muted-foreground mt-1">{workflow.description}</p>}</div><div className="flex items-center gap-2 flex-wrap justify-end"><Button size="sm" variant="outline" onClick={() => openWorkflowEditor(workflow)} disabled={!canEdit}>Editar</Button><Button size="sm" variant="outline" onClick={() => runN8n(workflow, "sync")} disabled={!canEdit}><RefreshCw className="h-4 w-4 mr-1" /> Sync</Button><Button size="sm" variant="outline" onClick={() => runN8n(workflow, "execute")} disabled={!canEdit}><Play className="h-4 w-4 mr-1" /> Executar</Button><Button size="icon" variant="ghost" onClick={() => removeWorkflow(workflow.id)} disabled={!canManage}><Trash2 className="h-4 w-4" /></Button></div></CardHeader><CardContent className="text-sm text-muted-foreground">{workflow.flow_nodes?.length ?? 0} nodes · {workflow.flow_edges?.length ?? 0} conexões · Último sync: {workflow.last_synced_at ? new Date(workflow.last_synced_at).toLocaleString() : "pendente"}</CardContent></Card>
+            <Card key={workflow.id}><CardHeader className="flex flex-row items-start justify-between gap-3"><div><CardTitle className="text-base flex items-center gap-2 flex-wrap">{workflow.name}<Badge variant={workflow.is_active ? "default" : "secondary"}>{workflow.is_active ? "ativo" : "inativo"}</Badge>{workflow.n8n_workflow_id && <Badge variant="outline">n8n #{workflow.n8n_workflow_id}</Badge>}<Badge variant="outline" className="gap-1"><Building2 className="h-3 w-3" /> {organization?.name ?? "org"}</Badge></CardTitle>{workflow.description && <p className="text-sm text-muted-foreground mt-1">{workflow.description}</p>}</div><div className="flex items-center gap-2 flex-wrap justify-end"><Button size="sm" variant="outline" onClick={() => openWorkflowEditor(workflow)}>{canEdit ? "Editar" : "Visualizar"}</Button><Button size="sm" variant="outline" onClick={() => runN8n(workflow, "sync")} disabled={!canRun}><RefreshCw className="h-4 w-4 mr-1" /> Sync</Button><Button size="sm" variant="outline" onClick={() => runN8n(workflow, "execute")} disabled={!canRun || workflow.is_active} title={workflow.is_active ? "Workflow ativo — execução automática habilitada" : undefined}><Play className="h-4 w-4 mr-1" /> Executar</Button><Button size="icon" variant="ghost" onClick={() => removeWorkflow(workflow.id)} disabled={!canManage}><Trash2 className="h-4 w-4" /></Button></div></CardHeader><CardContent className="text-sm text-muted-foreground">{workflow.flow_nodes?.length ?? 0} nodes · {workflow.flow_edges?.length ?? 0} conexões · Último sync: {workflow.last_synced_at ? new Date(workflow.last_synced_at).toLocaleString() : "pendente"}</CardContent></Card>
           ))}
         </TabsContent>
         <TabsContent value="legacy" className="space-y-3">

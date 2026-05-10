@@ -16,6 +16,7 @@ import Tickets from "./pages/app/Tickets";
 import Reports from "./pages/app/Reports";
 import Logs from "./pages/app/Logs";
 import AdminOrganizations from "./pages/admin/AdminOrganizations";
+import SystemEndpoints from "./pages/admin/SystemEndpoints";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -40,6 +41,7 @@ const App = () => (
               <Route path="reports" element={<Reports />} />
               <Route path="logs" element={<Logs />} />
               <Route path="admin/organizations" element={<ProtectedRoute requireSuperAdmin><AdminOrganizations /></ProtectedRoute>} />
+              <Route path="admin/system-endpoints" element={<ProtectedRoute requireSuperAdmin><SystemEndpoints /></ProtectedRoute>} />
             </Route>
             {/* CATCH-ALL */}
             <Route path="*" element={<NotFound />} />

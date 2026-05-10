@@ -3,7 +3,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useActiveOrg } from "@/hooks/useActiveOrg";
 import {
   LayoutDashboard, MessageSquare, Settings2, Webhook, Ticket,
-  ScrollText, BarChart3, Building2, LogOut, ChevronDown, Shield, Workflow
+  ScrollText, BarChart3, Building2, LogOut, ChevronDown, Shield, Workflow, Server
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -27,6 +27,7 @@ const NAV = [
 
 const ADMIN_NAV = [
   { to: "/app/admin/organizations", label: "Organizações", icon: Building2 },
+  { to: "/app/admin/system-endpoints", label: "Endpoints do sistema", icon: Server },
 ];
 
 export default function AppLayout() {
