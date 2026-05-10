@@ -611,13 +611,50 @@ export default function Reports() {
       )}
 
       <Card className="shadow-card">
-        <CardHeader>
-          <CardTitle>Tickets do relatório</CardTitle>
-          <CardDescription>Status, mensagem vinculada, timestamps e acesso ao contexto do ticket</CardDescription>
+        <CardHeader className="flex flex-col md:flex-row md:items-start md:justify-between gap-3">
+          <div>
+            <CardTitle>Tickets do relatório</CardTitle>
+            <CardDescription>Filtre por status, mensagem e data. Exporte para CSV ou PDF com link direto ao contexto.</CardDescription>
+          </div>
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={exportCsv} disabled={filteredTickets.length === 0}>
+              <Download className="h-4 w-4 mr-1" /> CSV
+            </Button>
+            <Button size="sm" variant="outline" onClick={exportPdf} disabled={filteredTickets.length === 0}>
+              <FileText className="h-4 w-4 mr-1" /> PDF
+            </Button>
+          </div>
         </CardHeader>
         <CardContent className="space-y-4 p-0">
-          {reportTickets.length === 0 ? (
-            <p className="p-6 text-sm text-muted-foreground">Sem tickets no período selecionado.</p>
+          <div className="grid gap-3 px-4 md:grid-cols-4">
+            <div>
+              <Label className="text-xs">Buscar mensagem</Label>
+              <div className="relative">
+                <Search className="absolute left-2 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
+                <Input value={ticketSearch} onChange={(e) => setTicketSearch(e.target.value)} placeholder="assunto, número, conteúdo..." className="pl-7 h-9" />
+              </div>
+            </div>
+            <div>
+              <Label className="text-xs">Status</Label>
+              <Select value={ticketStatusFilter} onValueChange={setTicketStatusFilter}>
+                <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Todos</SelectItem>
+                  {ticketStatusOptions.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label className="text-xs">De</Label>
+              <Input type="date" value={ticketDateFrom} onChange={(e) => setTicketDateFrom(e.target.value)} className="h-9" />
+            </div>
+            <div>
+              <Label className="text-xs">Até</Label>
+              <Input type="date" value={ticketDateTo} onChange={(e) => setTicketDateTo(e.target.value)} className="h-9" />
+            </div>
+          </div>
+          {filteredTickets.length === 0 ? (
+            <p className="p-6 text-sm text-muted-foreground">{reportTickets.length === 0 ? "Sem tickets no período selecionado." : "Nenhum ticket corresponde aos filtros aplicados."}</p>
           ) : (
             <>
               <Table>
@@ -660,7 +697,7 @@ export default function Reports() {
                 </TableBody>
               </Table>
               <div className="flex items-center justify-between gap-3 px-4 pb-4 text-sm text-muted-foreground">
-                <span>Página {ticketPage} de {ticketPages}</span>
+                <span>Página {ticketPage} de {ticketPages} · {filteredTickets.length} ticket(s)</span>
                 <div className="flex gap-2">
                   <Button variant="outline" size="sm" disabled={ticketPage === 1} onClick={() => setTicketPage((page) => Math.max(1, page - 1))}>Anterior</Button>
                   <Button variant="outline" size="sm" disabled={ticketPage === ticketPages} onClick={() => setTicketPage((page) => Math.min(ticketPages, page + 1))}>Próxima</Button>
