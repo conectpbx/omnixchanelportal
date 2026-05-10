@@ -12,7 +12,9 @@ import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid,
   AreaChart, Area, PieChart, Pie, Cell, Legend, RadialBarChart, RadialBar,
 } from "recharts";
-import { Activity, MessageSquare, Ticket, Zap, TrendingUp, TrendingDown, AlertCircle, CheckCircle2, Eye, X } from "lucide-react";
+import { Activity, MessageSquare, Ticket, Zap, TrendingUp, TrendingDown, AlertCircle, CheckCircle2, Eye, X, Download, FileText, Search } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 
 type DaySeries = { day: string; date: string; mensagens: number; tickets: number; grupos: number; individuais: number };
 type RuleSeries = { name: string; execucoes: number; disparos: number; taxa: number };
