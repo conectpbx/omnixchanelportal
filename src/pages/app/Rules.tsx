@@ -196,16 +196,18 @@ export default function Rules() {
 
       <Dialog open={workflowOpen} onOpenChange={setWorkflowOpen}>
         <DialogContent className="max-w-[1180px] max-h-[92vh] overflow-y-auto">
-          <DialogHeader><DialogTitle>{editingWorkflow ? "Editar workflow" : "Novo workflow"}</DialogTitle><DialogDescription>Monte o fluxo visual, salve no sistema e sincronize com o n8n.</DialogDescription></DialogHeader>
+          <DialogHeader><DialogTitle>{editingWorkflow ? (canEdit ? "Editar workflow" : "Visualizar workflow") : "Novo workflow"}</DialogTitle><DialogDescription>{canEdit ? "Monte o fluxo visual, salve no sistema e sincronize com o n8n." : "Visualização somente leitura — edição liberada apenas para super usuário."}</DialogDescription></DialogHeader>
           <form onSubmit={saveWorkflow} className="space-y-4">
-            <div className="grid md:grid-cols-[1fr_1fr_auto] gap-4 items-end">
-              <div><Label>Nome</Label><Input name="workflow_name" required maxLength={100} defaultValue={editingWorkflow?.name ?? "Atendimento WhatsApp → Ticket"} /></div>
-              <div><Label>Descrição</Label><Input name="workflow_description" maxLength={220} defaultValue={editingWorkflow?.description ?? ""} /></div>
-              <div className="flex items-center gap-2 pb-2"><Switch name="workflow_active" defaultChecked={editingWorkflow?.is_active ?? true} /><Label>Ativo</Label></div>
-            </div>
-            <WorkflowEditor nodes={flowState.nodes} edges={flowState.edges} onChange={(nodes, edges, n8nPayload) => setFlowState({ nodes, edges, n8nPayload })} />
-            <div><Label>JSON n8n gerado</Label><Textarea readOnly value={workflowJsonPreview} rows={6} className="font-mono text-xs" /></div>
-            <DialogFooter><Button type="submit">Salvar workflow</Button></DialogFooter>
+            <fieldset disabled={!canEdit} className="space-y-4 disabled:opacity-90">
+              <div className="grid md:grid-cols-[1fr_1fr_auto] gap-4 items-end">
+                <div><Label>Nome</Label><Input name="workflow_name" required maxLength={100} defaultValue={editingWorkflow?.name ?? "Atendimento WhatsApp → Ticket"} /></div>
+                <div><Label>Descrição</Label><Input name="workflow_description" maxLength={220} defaultValue={editingWorkflow?.description ?? ""} /></div>
+                <div className="flex items-center gap-2 pb-2"><Switch name="workflow_active" defaultChecked={editingWorkflow?.is_active ?? true} /><Label>Ativo</Label></div>
+              </div>
+              <WorkflowEditor nodes={flowState.nodes} edges={flowState.edges} onChange={(nodes, edges, n8nPayload) => setFlowState({ nodes, edges, n8nPayload })} />
+              <div><Label>JSON n8n gerado</Label><Textarea readOnly value={workflowJsonPreview} rows={6} className="font-mono text-xs" /></div>
+            </fieldset>
+            <DialogFooter>{canEdit ? <Button type="submit">Salvar workflow</Button> : <Button type="button" variant="outline" onClick={() => setWorkflowOpen(false)}>Fechar</Button>}</DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
