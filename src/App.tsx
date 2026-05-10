@@ -41,6 +41,7 @@ const App = () => (
               <Route path="reports" element={<Reports />} />
               <Route path="logs" element={<Logs />} />
               <Route path="admin/organizations" element={<ProtectedRoute requireSuperAdmin><AdminOrganizations /></ProtectedRoute>} />
+              <Route path="admin/system-endpoints" element={<ProtectedRoute requireSuperAdmin><SystemEndpoints /></ProtectedRoute>} />
             </Route>
             {/* CATCH-ALL */}
             <Route path="*" element={<NotFound />} />
