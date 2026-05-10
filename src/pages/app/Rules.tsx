@@ -14,6 +14,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { WorkflowEditor, getStarterWorkflow, type WorkflowFlowNode } from "@/components/workflows/WorkflowEditor";
 import { DownloadCloud, Play, Plus, RefreshCw, Trash2, Workflow, Building2, Lock } from "lucide-react";
 import { useHasMinRole } from "@/hooks/useActiveOrg";
+import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 import type { Edge } from "@xyflow/react";
 
