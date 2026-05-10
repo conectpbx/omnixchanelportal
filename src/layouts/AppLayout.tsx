@@ -27,6 +27,7 @@ const NAV = [
 
 const ADMIN_NAV = [
   { to: "/app/admin/organizations", label: "Organizações", icon: Building2 },
+  { to: "/app/admin/system-endpoints", label: "Endpoints do sistema", icon: Server },
 ];
 
 export default function AppLayout() {
