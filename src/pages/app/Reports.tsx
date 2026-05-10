@@ -348,8 +348,108 @@ export default function Reports() {
     return { sucesso, erros, total, taxa: total ? (sucesso / total) * 100 : 0 };
   }, [n8nSeries]);
 
-  const ticketPages = Math.max(1, Math.ceil(reportTickets.length / PAGE_SIZE));
-  const paginatedTickets = reportTickets.slice((ticketPage - 1) * PAGE_SIZE, ticketPage * PAGE_SIZE);
+  const filteredTickets = useMemo(() => {
+    const search = ticketSearch.trim().toLowerCase();
+    const fromTs = ticketDateFrom ? new Date(ticketDateFrom + "T00:00:00").getTime() : null;
+    const toTs = ticketDateTo ? new Date(ticketDateTo + "T23:59:59").getTime() : null;
+    return reportTickets.filter((t) => {
+      if (ticketStatusFilter !== "all" && t.status !== ticketStatusFilter) return false;
+      const ts = new Date(t.created_at).getTime();
+      if (fromTs !== null && ts < fromTs) return false;
+      if (toTs !== null && ts > toTs) return false;
+      if (search) {
+        const m = t.message_id ? messageById[t.message_id] : undefined;
+        const hay = `${t.subject} ${t.zoho_ticket_number ?? ""} ${m?.body ?? ""} ${m?.sender_name ?? ""} ${m?.remote_jid ?? ""}`.toLowerCase();
+        if (!hay.includes(search)) return false;
+      }
+      return true;
+    });
+  }, [reportTickets, ticketStatusFilter, ticketSearch, ticketDateFrom, ticketDateTo, messageById]);
+
+  const ticketPages = Math.max(1, Math.ceil(filteredTickets.length / PAGE_SIZE));
+  const paginatedTickets = filteredTickets.slice((ticketPage - 1) * PAGE_SIZE, ticketPage * PAGE_SIZE);
+  const ticketStatusOptions = useMemo(() => Array.from(new Set(reportTickets.map((t) => t.status))), [reportTickets]);
+
+  useEffect(() => { setTicketPage(1); }, [ticketStatusFilter, ticketSearch, ticketDateFrom, ticketDateTo]);
+
+  const buildContextUrl = (id: string) => `${window.location.origin}/app/tickets?ticket=${id}`;
+
+  const exportCsv = () => {
+    const headers = ["Ticket ID", "Número Zoho", "Assunto", "Status", "Mensagem", "Remetente", "Criado em", "Atualizado em", "Erro", "Link de contexto"];
+    const escape = (v: string) => `"${v.replace(/"/g, '""')}"`;
+    const rows = filteredTickets.map((t) => {
+      const m = t.message_id ? messageById[t.message_id] : undefined;
+      return [
+        t.id,
+        t.zoho_ticket_number ?? "",
+        t.subject,
+        t.status,
+        (m?.body ?? "").replace(/\s+/g, " ").trim(),
+        m?.sender_name ?? m?.remote_jid ?? "",
+        new Date(t.created_at).toISOString(),
+        new Date(t.updated_at).toISOString(),
+        t.error_message ?? "",
+        buildContextUrl(t.id),
+      ].map((v) => escape(String(v))).join(",");
+    });
+    const csv = [headers.map(escape).join(","), ...rows].join("\n");
+    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `relatorio-tickets-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const exportPdf = () => {
+    const w = window.open("", "_blank", "width=1024,height=768");
+    if (!w) return;
+    const rowsHtml = filteredTickets.map((t) => {
+      const m = t.message_id ? messageById[t.message_id] : undefined;
+      const ctx = buildContextUrl(t.id);
+      return `<tr>
+        <td>${t.zoho_ticket_number ?? "—"}</td>
+        <td>${escapeHtml(t.subject)}</td>
+        <td>${t.status}</td>
+        <td>${escapeHtml(m?.body ?? "—")}</td>
+        <td>${escapeHtml(m?.sender_name ?? m?.remote_jid ?? "—")}</td>
+        <td>${new Date(t.created_at).toLocaleString("pt-BR")}</td>
+        <td>${new Date(t.updated_at).toLocaleString("pt-BR")}</td>
+        <td><a href="${ctx}">contexto</a></td>
+      </tr>`;
+    }).join("");
+    const filtersDesc = [
+      `Período: ${PERIOD_OPTIONS.find((p) => p.value === period)?.label ?? period}`,
+      ticketStatusFilter !== "all" ? `Status: ${ticketStatusFilter}` : null,
+      ticketDateFrom ? `De: ${ticketDateFrom}` : null,
+      ticketDateTo ? `Até: ${ticketDateTo}` : null,
+      ticketSearch ? `Busca: "${ticketSearch}"` : null,
+    ].filter(Boolean).join(" · ");
+
+    w.document.write(`<!doctype html><html><head><title>Relatório de tickets</title>
+      <style>
+        body{font-family:-apple-system,Segoe UI,Roboto,sans-serif;color:#0f172a;padding:24px;}
+        h1{font-size:20px;margin:0 0 4px;}
+        .meta{color:#64748b;font-size:12px;margin-bottom:18px;}
+        table{width:100%;border-collapse:collapse;font-size:11px;}
+        th,td{border:1px solid #e2e8f0;padding:6px 8px;text-align:left;vertical-align:top;}
+        th{background:#f1f5f9;font-weight:600;}
+        tr:nth-child(even) td{background:#fafafa;}
+        a{color:#2563eb;}
+        @media print { .noprint{display:none;} }
+      </style></head><body>
+      <h1>Relatório de Tickets</h1>
+      <div class="meta">Gerado em ${new Date().toLocaleString("pt-BR")} · ${filteredTickets.length} ticket(s) · ${filtersDesc}</div>
+      <button class="noprint" onclick="window.print()" style="margin-bottom:12px;padding:6px 12px;cursor:pointer;">Imprimir / salvar PDF</button>
+      <table>
+        <thead><tr><th>#</th><th>Assunto</th><th>Status</th><th>Mensagem</th><th>Remetente</th><th>Criado</th><th>Atualizado</th><th>Contexto</th></tr></thead>
+        <tbody>${rowsHtml || `<tr><td colspan="8" style="text-align:center;color:#64748b;padding:24px;">Sem tickets para os filtros atuais.</td></tr>`}</tbody>
+      </table>
+      <script>setTimeout(()=>window.print(),300);</script>
+      </body></html>`);
+    w.document.close();
+  };
 
   const detailRows = useMemo(() => {
     if (!detailMetric) return [];
