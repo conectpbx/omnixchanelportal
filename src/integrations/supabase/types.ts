@@ -332,16 +332,22 @@ export type Database = {
           api_key: string
           base_url: string
           created_at: string
+          evolution_raw: Json
           id: string
           instance_name: string
+          integration: string | null
           last_message_timestamp: string | null
           last_polled_at: string | null
           last_seen_at: string | null
           name: string
           organization_id: string
+          owner_jid: string | null
           poll_interval_sec: number
+          profile_name: string | null
+          profile_picture_url: string | null
           qr_code: string | null
           qr_updated_at: string | null
+          server_url: string | null
           status: Database["public"]["Enums"]["instance_status"]
           updated_at: string
           webhook_token: string
@@ -350,16 +356,22 @@ export type Database = {
           api_key: string
           base_url: string
           created_at?: string
+          evolution_raw?: Json
           id?: string
           instance_name: string
+          integration?: string | null
           last_message_timestamp?: string | null
           last_polled_at?: string | null
           last_seen_at?: string | null
           name: string
           organization_id: string
+          owner_jid?: string | null
           poll_interval_sec?: number
+          profile_name?: string | null
+          profile_picture_url?: string | null
           qr_code?: string | null
           qr_updated_at?: string | null
+          server_url?: string | null
           status?: Database["public"]["Enums"]["instance_status"]
           updated_at?: string
           webhook_token?: string
@@ -368,16 +380,22 @@ export type Database = {
           api_key?: string
           base_url?: string
           created_at?: string
+          evolution_raw?: Json
           id?: string
           instance_name?: string
+          integration?: string | null
           last_message_timestamp?: string | null
           last_polled_at?: string | null
           last_seen_at?: string | null
           name?: string
           organization_id?: string
+          owner_jid?: string | null
           poll_interval_sec?: number
+          profile_name?: string | null
+          profile_picture_url?: string | null
           qr_code?: string | null
           qr_updated_at?: string | null
+          server_url?: string | null
           status?: Database["public"]["Enums"]["instance_status"]
           updated_at?: string
           webhook_token?: string
