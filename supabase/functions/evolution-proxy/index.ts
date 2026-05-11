@@ -9,6 +9,7 @@ function normalizeInstanceStatus(raw: unknown) {
   const value = String(raw ?? "unknown").toLowerCase();
   if (["open", "connected", "online", "ready"].includes(value)) return "connected";
   if (["connecting", "qrcode", "qr", "pairing", "pairingcode", "created"].includes(value)) return "connecting";
+  if (["error", "failed", "failure"].includes(value)) return "error";
   return "disconnected";
 }
 
@@ -22,11 +23,63 @@ function getInstanceStatus(item: any) {
   return inst?.status ?? inst?.state ?? inst?.connectionStatus ?? item?.connectionStatus ?? "unknown";
 }
 
+function buildServerItem(item: any) {
+  const inst = item?.instance ?? item;
+  const rawStatus = getInstanceStatus(item);
+  return {
+    instance_name: getInstanceName(item),
+    status: normalizeInstanceStatus(rawStatus),
+    owner: inst?.owner ?? inst?.ownerJid ?? inst?.owner_jid ?? null,
+    profile_name: inst?.profileName ?? inst?.profile_name ?? inst?.profile?.name ?? null,
+    profile_picture_url: inst?.profilePictureUrl ?? inst?.profilePicUrl ?? inst?.profile_picture_url ?? null,
+    integration: inst?.integration ?? null,
+    server_url: inst?.serverUrl ?? inst?.server_url ?? null,
+    raw: item,
+  };
+}
+
 async function fetchServerInstances(baseUrl: string, headers: HeadersInit) {
   const r = await fetch(`${baseUrl}/instance/fetchInstances`, { headers });
   const data = await r.json().catch(() => ([]));
+  if (!r.ok) throw new Error(`fetch_instances_failed_${r.status}`);
   const arr = Array.isArray(data) ? data : (Array.isArray(data?.instances) ? data.instances : []);
   return { data, arr };
+}
+
+async function syncLocalInstances(admin: ReturnType<typeof serviceClient>, organizationId: string, baseUrl: string, items: ReturnType<typeof buildServerItem>[]) {
+  const validItems = items.filter((item) => item.instance_name);
+  if (validItems.length === 0) return;
+
+  const { data: localInstances, error } = await admin
+    .from("evolution_instances")
+    .select("id, instance_name")
+    .eq("organization_id", organizationId)
+    .eq("base_url", baseUrl);
+
+  if (error) throw new Error(error.message);
+
+  const localByName = new Map((localInstances ?? []).map((item: any) => [item.instance_name, item.id]));
+  const now = new Date().toISOString();
+
+  for (const item of validItems) {
+    const id = localByName.get(item.instance_name);
+    if (!id) continue;
+
+    const patch: Record<string, unknown> = {
+      status: item.status,
+      last_seen_at: now,
+      owner_jid: item.owner,
+      profile_name: item.profile_name,
+      profile_picture_url: item.profile_picture_url,
+      integration: item.integration,
+      server_url: item.server_url,
+      evolution_raw: item.raw,
+    };
+    if (item.profile_name) patch.name = item.profile_name;
+    if (item.status === "connected") { patch.qr_code = null; patch.qr_updated_at = null; }
+
+    await admin.from("evolution_instances").update(patch).eq("id", id);
+  }
 }
 
 Deno.serve(async (req) => {
@@ -66,17 +119,9 @@ Deno.serve(async (req) => {
     const headers = { apikey: apiKeyIn, "Content-Type": "application/json" };
     try {
       const { data, arr } = await fetchServerInstances(baseUrl, headers);
-      const items = arr.map((it: any) => {
-        const inst = it?.instance ?? it;
-        const rawStatus = getInstanceStatus(it);
-        return {
-          instance_name: getInstanceName(it),
-          status: normalizeInstanceStatus(rawStatus),
-          owner: inst?.owner ?? inst?.ownerJid ?? null,
-          profile_name: inst?.profileName ?? inst?.profile_name ?? null,
-        };
-      }).filter((x: any) => x.instance_name);
-      return jsonResponse({ ok: true, items });
+      const items = arr.map(buildServerItem).filter((x: any) => x.instance_name);
+      await syncLocalInstances(admin, orgId, baseUrl, items);
+      return jsonResponse({ ok: true, items, raw: data });
     } catch (e) {
       return jsonResponse({ error: "upstream_failed", detail: (e as Error).message }, 502);
     }
@@ -120,15 +165,26 @@ Deno.serve(async (req) => {
       const data = await r.json().catch(() => ({}));
       const state: string = data?.instance?.state ?? data?.state ?? "unknown";
       let mapped = normalizeInstanceStatus(state);
-      if (!r.ok || mapped === "disconnected") {
-        const listed = await fetchServerInstances(baseUrl, headers).catch(() => null);
-        const current = listed?.arr?.find((it: any) => getInstanceName(it) === instance.instance_name);
-        if (current) mapped = normalizeInstanceStatus(getInstanceStatus(current));
+      let current: ReturnType<typeof buildServerItem> | null = null;
+      const listed = await fetchServerInstances(baseUrl, headers).catch(() => null);
+      const currentRaw = listed?.arr?.find((it: any) => getInstanceName(it) === instance.instance_name);
+      if (currentRaw) {
+        current = buildServerItem(currentRaw);
+        mapped = current.status;
       }
       const patch: Record<string, unknown> = { status: mapped, last_seen_at: new Date().toISOString() };
+      if (current) {
+        patch.owner_jid = current.owner;
+        patch.profile_name = current.profile_name;
+        patch.profile_picture_url = current.profile_picture_url;
+        patch.integration = current.integration;
+        patch.server_url = current.server_url;
+        patch.evolution_raw = current.raw;
+        if (current.profile_name) patch.name = current.profile_name;
+      }
       if (mapped === "connected") { patch.qr_code = null; patch.qr_updated_at = null; }
       await admin.from("evolution_instances").update(patch).eq("id", instance.id);
-      return jsonResponse({ ok: true, state: mapped, raw: data });
+      return jsonResponse({ ok: true, state: mapped, raw: current?.raw ?? data });
     }
 
     if (action === "logout") {
@@ -149,27 +205,11 @@ Deno.serve(async (req) => {
     }
 
     if (action === "fetchInstances") {
-      // Lists ALL instances on the Evolution API server (not just the ones we configured).
+      // Lists ALL instances on the Evolution API server (not just the ones we configured)
+      // and mirrors matching local rows so the UI reflects Evolution's latest metadata.
       const { data, arr } = await fetchServerInstances(baseUrl, headers);
-      const items = arr.map((it: any) => {
-        const inst = it?.instance ?? it;
-        const rawStatus = getInstanceStatus(it);
-        return {
-          instance_name: getInstanceName(it),
-          status: normalizeInstanceStatus(rawStatus),
-          owner: inst?.owner ?? inst?.ownerJid ?? null,
-          profile_name: inst?.profileName ?? inst?.profile_name ?? null,
-          profile_picture_url: inst?.profilePictureUrl ?? inst?.profilePicUrl ?? null,
-          integration: inst?.integration ?? null,
-          server_url: inst?.serverUrl ?? null,
-        };
-      });
-      const current = items.find((it: any) => it.instance_name === instance.instance_name);
-      if (current?.status) {
-        const patch: Record<string, unknown> = { status: current.status, last_seen_at: new Date().toISOString() };
-        if (current.status === "connected") { patch.qr_code = null; patch.qr_updated_at = null; }
-        await admin.from("evolution_instances").update(patch).eq("id", instance.id);
-      }
+      const items = arr.map(buildServerItem).filter((x: any) => x.instance_name);
+      await syncLocalInstances(admin, instance.organization_id, baseUrl, items);
       return jsonResponse({ ok: true, items, raw: data });
     }
 

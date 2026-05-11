@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { invokeEdgeFunction } from "@/lib/edge-functions";
 import { useActiveOrg } from "@/hooks/useActiveOrg";
@@ -29,10 +29,24 @@ type Instance = {
   poll_interval_sec: number;
   last_polled_at: string | null;
   qr_code: string | null;
+  last_seen_at: string | null;
+  profile_name: string | null;
+  owner_jid: string | null;
+  profile_picture_url: string | null;
+  integration: string | null;
+  server_url: string | null;
 };
 
 type InstanceStatus = "connected" | "connecting" | "disconnected" | "error";
-type ServerInstance = { instance_name: string; status: string; owner?: string | null; profile_name?: string | null };
+type ServerInstance = {
+  instance_name: string;
+  status: string;
+  owner?: string | null;
+  profile_name?: string | null;
+  profile_picture_url?: string | null;
+  integration?: string | null;
+  server_url?: string | null;
+};
 type EvolutionProxyResponse = {
   ok?: boolean;
   error?: string;
@@ -79,30 +93,41 @@ export default function Instances() {
   const [selected, setSelected] = useState<Record<string, boolean>>({});
   const [importing, setImporting] = useState(false);
 
-  const load = async () => {
+  const load = useCallback(async () => {
     if (!organizationId) return;
     setLoading(true);
     const { data } = await supabase.from("evolution_instances")
-      .select("id, name, instance_name, base_url, status, poll_interval_sec, last_polled_at, qr_code")
+      .select("id, name, instance_name, base_url, status, poll_interval_sec, last_polled_at, qr_code, last_seen_at, profile_name, owner_jid, profile_picture_url, integration, server_url")
       .eq("organization_id", organizationId).order("created_at", { ascending: false });
     setItems((data as Instance[]) ?? []);
     setLoading(false);
-  };
+  }, [organizationId]);
 
-  useEffect(() => { load(); }, [organizationId]);
+  useEffect(() => { load(); }, [load]);
 
   // Realtime status updates
   useEffect(() => {
     if (!organizationId) return;
     const ch = supabase.channel(`inst:${organizationId}`)
-      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "evolution_instances", filter: `organization_id=eq.${organizationId}` },
+      .on("postgres_changes", { event: "*", schema: "public", table: "evolution_instances", filter: `organization_id=eq.${organizationId}` },
         (p) => {
+          if (p.eventType === "INSERT") {
+            const inserted = p.new as Instance;
+            setItems((prev) => prev.some((it) => it.id === inserted.id) ? prev : [inserted, ...prev]);
+            return;
+          }
+          if (p.eventType === "DELETE") {
+            const removed = p.old as { id: string };
+            setItems((prev) => prev.filter((it) => it.id !== removed.id));
+            return;
+          }
           const updated = p.new as Partial<Instance> & { id: string };
           setItems((prev) => prev.map((it) => it.id === updated.id ? { ...it, ...updated } : it));
         })
       .subscribe();
-    return () => { supabase.removeChannel(ch); };
-  }, [organizationId]);
+    const intervalId = window.setInterval(load, 30000);
+    return () => { window.clearInterval(intervalId); supabase.removeChannel(ch); };
+  }, [organizationId, load]);
 
   const onCreate = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -146,9 +171,9 @@ export default function Instances() {
     return data;
   };
 
-  const stopPoll = () => {
+  const stopPoll = useCallback(() => {
     if (pollRef.current) { window.clearInterval(pollRef.current); pollRef.current = null; }
-  };
+  }, []);
 
   const openQr = async (inst: Instance) => {
     setQrInstance(inst);
@@ -166,7 +191,7 @@ export default function Instances() {
     pollRef.current = window.setInterval(async () => {
       try {
         const s = await callProxy(inst.id, "state");
-        setQrState(s.state);
+        setQrState(s.state ?? "unknown");
         if (s.state === "connected") {
           stopPoll();
           toast.success("WhatsApp conectado!");
@@ -181,7 +206,7 @@ export default function Instances() {
     }, 3000);
   };
 
-  useEffect(() => () => stopPoll(), []);
+  useEffect(() => () => stopPoll(), [stopPoll]);
 
   const refreshState = async (inst: Instance) => {
     try {
@@ -237,6 +262,7 @@ export default function Instances() {
         });
         if (data.error) throw new Error(data.error);
         setServerItems(data.items ?? []);
+        load();
       } catch (e) {
         toast.message("Informe Base URL e API Key para listar instâncias do servidor.");
       } finally {
@@ -260,6 +286,7 @@ export default function Instances() {
       });
       if (data.error) throw new Error(data.error);
       setServerItems(data.items ?? []);
+      load();
       const existing = new Set(items.map((i) => i.instance_name));
       const preSel: Record<string, boolean> = {};
       (data.items ?? []).forEach((it) => { if (!existing.has(it.instance_name)) preSel[it.instance_name] = true; });
@@ -298,6 +325,11 @@ export default function Instances() {
         api_key: syncApiKey,
         status: asInstanceStatus(s.status),
         poll_interval_sec: syncPollSec,
+        owner_jid: s.owner ?? null,
+        profile_name: s.profile_name ?? null,
+        profile_picture_url: s.profile_picture_url ?? null,
+        integration: s.integration ?? null,
+        server_url: s.server_url ?? null,
       }));
       const { error } = await supabase.from("evolution_instances").insert(rows);
       if (error) throw new Error(error.message);
@@ -358,14 +390,25 @@ export default function Instances() {
                 <div>
                   <CardTitle className="text-base">{it.name}</CardTitle>
                   <p className="text-xs text-muted-foreground mt-1">{it.instance_name} · {it.base_url}</p>
+                  {it.profile_name && it.profile_name !== it.name && (
+                    <p className="text-xs text-muted-foreground mt-1">Perfil Evolution: {it.profile_name}</p>
+                  )}
                 </div>
                 <Badge variant={statusVariant(it.status)}>{it.status}</Badge>
               </CardHeader>
               <CardContent className="space-y-3">
                 <div className="text-xs text-muted-foreground">
                   Polling a cada {it.poll_interval_sec}s
-                  {it.last_polled_at && <> · último: {new Date(it.last_polled_at).toLocaleTimeString("pt-BR")}</>}
+                  {it.last_polled_at && <> · último polling: {new Date(it.last_polled_at).toLocaleTimeString("pt-BR")}</>}
+                  {it.last_seen_at && <> · visto na Evolution: {new Date(it.last_seen_at).toLocaleTimeString("pt-BR")}</>}
                 </div>
+                {(it.owner_jid || it.integration || it.server_url) && (
+                  <div className="grid gap-1 rounded-md border bg-muted/30 p-3 text-xs text-muted-foreground">
+                    {it.owner_jid && <div><span className="font-medium text-foreground">Dono:</span> {it.owner_jid}</div>}
+                    {it.integration && <div><span className="font-medium text-foreground">Integração:</span> {it.integration}</div>}
+                    {it.server_url && <div><span className="font-medium text-foreground">Servidor:</span> {it.server_url}</div>}
+                  </div>
+                )}
                 <div className="flex flex-wrap gap-2">
                   <Button size="sm" variant="secondary" onClick={() => testConnection(it)} disabled={testing[it.id]}>
                     {testing[it.id] ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Plug className="h-4 w-4 mr-1" />}
@@ -489,7 +532,7 @@ export default function Instances() {
                         <div className="flex-1 min-w-0">
                           <p className="text-sm font-medium truncate">{s.instance_name}</p>
                           <p className="text-xs text-muted-foreground truncate">
-                            {s.profile_name || s.owner || "—"} · estado: {s.status}
+                            {s.profile_name || s.owner || "—"} · estado: {s.status}{s.integration ? ` · ${s.integration}` : ""}
                           </p>
                         </div>
                         {exists
