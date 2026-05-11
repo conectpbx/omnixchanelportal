@@ -96,9 +96,14 @@ export default function Instances() {
   const load = useCallback(async () => {
     if (!organizationId) return;
     setLoading(true);
-    const { data } = await supabase.from("evolution_instances")
+    const { data, error } = await supabase.from("evolution_instances")
       .select("id, name, instance_name, base_url, status, poll_interval_sec, last_polled_at, qr_code, last_seen_at, profile_name, owner_jid, profile_picture_url, integration, server_url")
       .eq("organization_id", organizationId).order("created_at", { ascending: false });
+    if (error) {
+      toast.error(`Falha ao carregar instâncias: ${error.message}`);
+      setLoading(false);
+      return;
+    }
     setItems((data as Instance[]) ?? []);
     setLoading(false);
   }, [organizationId]);
@@ -262,7 +267,7 @@ export default function Instances() {
         });
         if (data.error) throw new Error(data.error);
         setServerItems(data.items ?? []);
-        load();
+        await load();
       } catch (e) {
         toast.message("Informe Base URL e API Key para listar instâncias do servidor.");
       } finally {
@@ -286,7 +291,7 @@ export default function Instances() {
       });
       if (data.error) throw new Error(data.error);
       setServerItems(data.items ?? []);
-      load();
+      await load();
       const existing = new Set(items.map((i) => i.instance_name));
       const preSel: Record<string, boolean> = {};
       (data.items ?? []).forEach((it) => { if (!existing.has(it.instance_name)) preSel[it.instance_name] = true; });
