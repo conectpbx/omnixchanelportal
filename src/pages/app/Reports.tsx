@@ -173,13 +173,13 @@ export default function Reports() {
       const since = new Date(Date.now() - days * 24 * 3600 * 1000).toISOString();
       const prevSince = new Date(Date.now() - 2 * days * 24 * 3600 * 1000).toISOString();
 
-      let msgQuery = supabase.from("evolution_messages").select("id, body, created_at, group_name, instance_id, is_group, message_timestamp, message_type, remote_jid, sender_name").eq("organization_id", organizationId).gte("created_at", since);
+      let msgQuery = supabase.from("evolution_messages").select("id, body, created_at, group_name, instance_id, is_group, message_timestamp, message_type, remote_jid, sender_name").eq("organization_id", organizationId).gte("message_timestamp", since);
       if (instanceFilter !== "all") msgQuery = msgQuery.eq("instance_id", instanceFilter);
       if (conversationFilter !== "all") msgQuery = msgQuery.eq("is_group", conversationFilter === "groups");
 
       const [{ data: msgs }, { data: prevMsgs }, { data: tk }, { data: prevTk }, { data: execs }, { data: workflowLogs }, { data: workflows }, { data: inst }, { data: tEvents }] = await Promise.all([
         msgQuery,
-        supabase.from("evolution_messages").select("id", { count: "exact", head: false }).eq("organization_id", organizationId).gte("created_at", prevSince).lt("created_at", since),
+        supabase.from("evolution_messages").select("id", { count: "exact", head: false }).eq("organization_id", organizationId).gte("message_timestamp", prevSince).lt("message_timestamp", since),
         supabase.from("zoho_tickets").select("id, created_at, error_message, message_id, status, subject, updated_at, zoho_ticket_number").eq("organization_id", organizationId).gte("created_at", since).order("created_at", { ascending: false }),
         supabase.from("zoho_tickets").select("id", { count: "exact", head: false }).eq("organization_id", organizationId).gte("created_at", prevSince).lt("created_at", since),
         supabase.from("rule_executions").select("rule_id, matched, executed_at, message_id").eq("organization_id", organizationId).gte("executed_at", since),
@@ -225,7 +225,7 @@ export default function Reports() {
         daysMap[key] = { day: key.slice(5), date: key, mensagens: 0, tickets: 0, grupos: 0, individuais: 0 };
       }
       messageRows.forEach((m) => {
-        const k = (m.created_at as string).slice(0, 10);
+        const k = (m.message_timestamp as string).slice(0, 10);
         if (daysMap[k]) {
           daysMap[k].mensagens++;
           if (m.is_group) daysMap[k].grupos++;
@@ -459,7 +459,7 @@ export default function Reports() {
     if (!detailMetric) return [];
     if (detailMetric.type === "messages") {
       return reportMessages.filter((message) => {
-        if (!sameDay(message.created_at, detailMetric.date)) return false;
+        if (!sameDay(message.message_timestamp, detailMetric.date)) return false;
         if (detailMetric.metric === "grupos") return message.is_group;
         if (detailMetric.metric === "individuais") return !message.is_group;
         if (detailMetric.value) return message.instance_id === detailMetric.value;
