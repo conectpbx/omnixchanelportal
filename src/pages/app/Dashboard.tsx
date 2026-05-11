@@ -41,6 +41,15 @@ type N8nExecutionDetail = N8nExecution & {
   workflowData?: { name?: string; nodes?: Array<{ name?: string; type?: string }> };
 };
 
+function executionDate(execution: N8nExecution) {
+  return execution.startedAt ?? execution.stoppedAt ?? null;
+}
+
+function isExecutionError(execution: N8nExecution) {
+  const status = String(execution.status ?? "").toLowerCase();
+  return status === "error" || status === "failed" || execution.finished === false;
+}
+
 export default function Dashboard() {
   const { organizationId, organization, role } = useActiveOrg();
   const [loading, setLoading] = useState(true);
@@ -63,7 +72,7 @@ export default function Dashboard() {
       setLoading(true);
       const since = new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString();
       const [m, r, t, e, recents, inst, workflows, n8nLogs, nt, nc] = await Promise.all([
-        supabase.from("evolution_messages").select("*", { count: "exact", head: true }).eq("organization_id", organizationId).gte("created_at", since),
+        supabase.from("evolution_messages").select("*", { count: "exact", head: true }).eq("organization_id", organizationId).gte("message_timestamp", since),
         supabase.from("automation_rules").select("*", { count: "exact", head: true }).eq("organization_id", organizationId).eq("is_active", true),
         supabase.from("zoho_tickets").select("*", { count: "exact", head: true }).eq("organization_id", organizationId).gte("created_at", since),
         supabase.from("event_logs").select("*", { count: "exact", head: true }).eq("organization_id", organizationId).in("level", ["error", "critical"]).gte("created_at", since),
@@ -148,7 +157,22 @@ export default function Dashboard() {
         body: { operation: "executions", organization_id: organizationId, limit: 25 },
       });
       if (!data?.ok) throw new Error(data?.error ?? "Falha ao consultar execuções");
-      setExecutions(data.executions ?? []);
+      const rows = data.executions ?? [];
+      setExecutions(rows);
+      const since = Date.now() - 7 * 24 * 3600 * 1000;
+      const recentRows = rows.filter((execution) => {
+        const date = executionDate(execution);
+        return date ? new Date(date).getTime() >= since : true;
+      });
+      if (recentRows.length > 0) {
+        const errors = recentRows.filter(isExecutionError).length;
+        setKpi((prev) => ({
+          ...prev,
+          n8nExecutions: recentRows.length,
+          n8nErrors: errors,
+          n8nSuccessRate: Math.round(((recentRows.length - errors) / recentRows.length) * 100),
+        }));
+      }
     } catch (e: unknown) {
       setExecError(e instanceof Error ? e.message : "Erro ao buscar execuções");
     } finally {
