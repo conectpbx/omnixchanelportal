@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { invokeEdgeFunction } from "@/lib/edge-functions";
 import { useActiveOrg } from "@/hooks/useActiveOrg";
+import { useAutoRefresh } from "@/hooks/useAutoRefresh";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
@@ -166,179 +168,214 @@ export default function Reports() {
   const [ticketDateFrom, setTicketDateFrom] = useState("");
   const [ticketDateTo, setTicketDateTo] = useState("");
 
-  useEffect(() => {
+  const load = useCallback(async () => {
     if (!organizationId) return;
-    (async () => {
-      const days = parseInt(period, 10);
-      const since = new Date(Date.now() - days * 24 * 3600 * 1000).toISOString();
-      const prevSince = new Date(Date.now() - 2 * days * 24 * 3600 * 1000).toISOString();
+    const days = parseInt(period, 10);
+    const since = new Date(Date.now() - days * 24 * 3600 * 1000).toISOString();
+    const prevSince = new Date(Date.now() - 2 * days * 24 * 3600 * 1000).toISOString();
 
-      let msgQuery = supabase.from("evolution_messages").select("id, body, created_at, group_name, instance_id, is_group, message_timestamp, message_type, remote_jid, sender_name").eq("organization_id", organizationId).gte("message_timestamp", since);
-      if (instanceFilter !== "all") msgQuery = msgQuery.eq("instance_id", instanceFilter);
-      if (conversationFilter !== "all") msgQuery = msgQuery.eq("is_group", conversationFilter === "groups");
+    let msgQuery = supabase.from("evolution_messages").select("id, body, created_at, group_name, instance_id, is_group, message_timestamp, message_type, remote_jid, sender_name").eq("organization_id", organizationId).gte("message_timestamp", since);
+    if (instanceFilter !== "all") msgQuery = msgQuery.eq("instance_id", instanceFilter);
+    if (conversationFilter !== "all") msgQuery = msgQuery.eq("is_group", conversationFilter === "groups");
 
-      const [{ data: msgs }, { data: prevMsgs }, { data: tk }, { data: prevTk }, { data: execs }, { data: workflowLogs }, { data: workflows }, { data: inst }, { data: tEvents }] = await Promise.all([
-        msgQuery,
-        supabase.from("evolution_messages").select("id", { count: "exact", head: false }).eq("organization_id", organizationId).gte("message_timestamp", prevSince).lt("message_timestamp", since),
-        supabase.from("zoho_tickets").select("id, created_at, error_message, message_id, status, subject, updated_at, zoho_ticket_number").eq("organization_id", organizationId).gte("created_at", since).order("created_at", { ascending: false }),
-        supabase.from("zoho_tickets").select("id", { count: "exact", head: false }).eq("organization_id", organizationId).gte("created_at", prevSince).lt("created_at", since),
-        supabase.from("rule_executions").select("rule_id, matched, executed_at, message_id").eq("organization_id", organizationId).gte("executed_at", since),
-        supabase.from("automation_workflow_logs").select("workflow_id, action, status, created_at").eq("organization_id", organizationId).gte("created_at", since),
-        supabase.from("automation_workflows").select("id, name, is_active, n8n_workflow_id, last_synced_at, updated_at").eq("organization_id", organizationId),
-        supabase.from("evolution_instances").select("id, name, instance_name").eq("organization_id", organizationId).order("name", { ascending: true }),
-        supabase.from("ticket_events").select("event_type, created_at").eq("organization_id", organizationId).in("event_type", ["n8n_created", "n8n_commented"]).gte("created_at", since),
-      ]);
+    const [{ data: msgs }, { data: prevMsgs }, { data: tk }, { data: prevTk }, { data: execs }, { data: workflowLogs }, { data: workflows }, { data: inst }, { data: tEvents }] = await Promise.all([
+      msgQuery,
+      supabase.from("evolution_messages").select("id", { count: "exact", head: false }).eq("organization_id", organizationId).gte("message_timestamp", prevSince).lt("message_timestamp", since),
+      supabase.from("zoho_tickets").select("id, created_at, error_message, message_id, status, subject, updated_at, zoho_ticket_number").eq("organization_id", organizationId).gte("created_at", since).order("created_at", { ascending: false }),
+      supabase.from("zoho_tickets").select("id", { count: "exact", head: false }).eq("organization_id", organizationId).gte("created_at", prevSince).lt("created_at", since),
+      supabase.from("rule_executions").select("rule_id, matched, executed_at, message_id").eq("organization_id", organizationId).gte("executed_at", since),
+      supabase.from("automation_workflow_logs").select("workflow_id, action, status, created_at").eq("organization_id", organizationId).gte("created_at", since),
+      supabase.from("automation_workflows").select("id, name, is_active, n8n_workflow_id, last_synced_at, updated_at").eq("organization_id", organizationId),
+      supabase.from("evolution_instances").select("id, name, instance_name").eq("organization_id", organizationId).order("name", { ascending: true }),
+      supabase.from("ticket_events").select("event_type, created_at").eq("organization_id", organizationId).in("event_type", ["n8n_created", "n8n_commented"]).gte("created_at", since),
+    ]);
 
-      const messageRows = (msgs ?? []) as MessageRow[];
-      const filteredMessageIds = new Set(messageRows.map((m) => m.id));
-      const hasMessageFilter = instanceFilter !== "all" || conversationFilter !== "all";
-      const ticketRows = ((tk ?? []) as TicketRow[]).filter((t) => !hasMessageFilter || (t.message_id && filteredMessageIds.has(t.message_id)));
-      const executionRows = ((execs ?? []) as RuleExecutionRow[]).filter((e) => !hasMessageFilter || (e.message_id && filteredMessageIds.has(e.message_id)));
-      const logRows = (workflowLogs ?? []) as WorkflowLog[];
-      const workflowRows = (workflows ?? []) as WorkflowRow[];
-      const instanceList = (inst as InstanceOption[]) ?? [];
-      const ticketEvents = (tEvents ?? []) as TicketEventRow[];
-      const ticketMessageIds = Array.from(new Set(ticketRows.map((t) => t.message_id).filter(Boolean))) as string[];
-      const extraMessages = ticketMessageIds.length
-        ? ((await supabase.from("evolution_messages")
-          .select("id, body, created_at, group_name, instance_id, is_group, message_timestamp, message_type, remote_jid, sender_name")
-          .eq("organization_id", organizationId)
-          .in("id", ticketMessageIds)).data ?? []) as MessageRow[]
-        : [];
-      const messagesById = [...messageRows, ...extraMessages].reduce<Record<string, MessageRow>>((acc, message) => {
-        acc[message.id] = message;
-        return acc;
-      }, {});
-      setInstances(instanceList);
-      setReportMessages(messageRows);
-      setReportTickets(ticketRows);
-      setMessageById(messagesById);
-      setReportLogs(logRows);
-      setReportTicketEvents(ticketEvents);
-      setTicketPage(1);
+    const messageRows = (msgs ?? []) as MessageRow[];
+    const filteredMessageIds = new Set(messageRows.map((m) => m.id));
+    const hasMessageFilter = instanceFilter !== "all" || conversationFilter !== "all";
+    const ticketRows = ((tk ?? []) as TicketRow[]).filter((t) => !hasMessageFilter || (t.message_id && filteredMessageIds.has(t.message_id)));
+    const executionRows = ((execs ?? []) as RuleExecutionRow[]).filter((e) => !hasMessageFilter || (e.message_id && filteredMessageIds.has(e.message_id)));
+    const logRows = (workflowLogs ?? []) as WorkflowLog[];
+    const workflowRows = (workflows ?? []) as WorkflowRow[];
+    const instanceList = (inst as InstanceOption[]) ?? [];
+    const ticketEvents = (tEvents ?? []) as TicketEventRow[];
+    const ticketMessageIds = Array.from(new Set(ticketRows.map((t) => t.message_id).filter(Boolean))) as string[];
+    const extraMessages = ticketMessageIds.length
+      ? ((await supabase.from("evolution_messages")
+        .select("id, body, created_at, group_name, instance_id, is_group, message_timestamp, message_type, remote_jid, sender_name")
+        .eq("organization_id", organizationId)
+        .in("id", ticketMessageIds)).data ?? []) as MessageRow[]
+      : [];
+    const messagesById = [...messageRows, ...extraMessages].reduce<Record<string, MessageRow>>((acc, message) => {
+      acc[message.id] = message;
+      return acc;
+    }, {});
+    setInstances(instanceList);
+    setReportMessages(messageRows);
+    setReportTickets(ticketRows);
+    setMessageById(messagesById);
+    setReportLogs(logRows);
+    setReportTicketEvents(ticketEvents);
 
-      // Daily aggregation
-      const daysMap: Record<string, DaySeries> = {};
-      for (let i = days - 1; i >= 0; i--) {
-        const d = new Date(); d.setDate(d.getDate() - i);
-        const key = d.toISOString().slice(0, 10);
-        daysMap[key] = { day: key.slice(5), date: key, mensagens: 0, tickets: 0, grupos: 0, individuais: 0 };
+    // Daily aggregation
+    const daysMap: Record<string, DaySeries> = {};
+    for (let i = days - 1; i >= 0; i--) {
+      const d = new Date(); d.setDate(d.getDate() - i);
+      const key = d.toISOString().slice(0, 10);
+      daysMap[key] = { day: key.slice(5), date: key, mensagens: 0, tickets: 0, grupos: 0, individuais: 0 };
+    }
+    messageRows.forEach((m) => {
+      const k = (m.message_timestamp as string).slice(0, 10);
+      if (daysMap[k]) {
+        daysMap[k].mensagens++;
+        if (m.is_group) daysMap[k].grupos++;
+        else daysMap[k].individuais++;
       }
-      messageRows.forEach((m) => {
-        const k = (m.message_timestamp as string).slice(0, 10);
-        if (daysMap[k]) {
-          daysMap[k].mensagens++;
-          if (m.is_group) daysMap[k].grupos++;
-          else daysMap[k].individuais++;
-        }
-      });
-      ticketRows.forEach((t) => {
-        const k = (t.created_at as string).slice(0, 10);
-        if (daysMap[k]) daysMap[k].tickets++;
-      });
-      setSeries(Object.values(daysMap));
+    });
+    ticketRows.forEach((t) => {
+      const k = (t.created_at as string).slice(0, 10);
+      if (daysMap[k]) daysMap[k].tickets++;
+    });
+    setSeries(Object.values(daysMap));
 
-      // n8n daily
-      const n8nDays: Record<string, N8nDaySeries> = {};
-      for (let i = days - 1; i >= 0; i--) {
-        const d = new Date(); d.setDate(d.getDate() - i);
-        const key = d.toISOString().slice(0, 10);
-        n8nDays[key] = { day: key.slice(5), date: key, sucesso: 0, erros: 0, execucoes: 0, syncs: 0 };
+    // n8n daily — start from local workflow logs
+    const n8nDays: Record<string, N8nDaySeries> = {};
+    for (let i = days - 1; i >= 0; i--) {
+      const d = new Date(); d.setDate(d.getDate() - i);
+      const key = d.toISOString().slice(0, 10);
+      n8nDays[key] = { day: key.slice(5), date: key, sucesso: 0, erros: 0, execucoes: 0, syncs: 0 };
+    }
+    const actionMap = new Map<string, N8nActionSeries>();
+    logRows.forEach((log) => {
+      const k = (log.created_at as string).slice(0, 10);
+      if (n8nDays[k]) {
+        if (log.action === "sync" || log.action === "import") n8nDays[k].syncs++;
       }
-      const actionMap = new Map<string, N8nActionSeries>();
-      logRows.forEach((log) => {
-        const k = (log.created_at as string).slice(0, 10);
-        if (n8nDays[k]) {
-          if (log.status === "error") n8nDays[k].erros++;
-          if (log.status === "success") n8nDays[k].sucesso++;
-          if (log.action === "execute") n8nDays[k].execucoes++;
-          if (log.action === "sync" || log.action === "import") n8nDays[k].syncs++;
-        }
-        const cur = actionMap.get(log.action) ?? { action: log.action, sucesso: 0, erros: 0, total: 0 };
-        cur.total++;
-        if (log.status === "error") cur.erros++;
-        if (log.status === "success") cur.sucesso++;
-        actionMap.set(log.action, cur);
+      const cur = actionMap.get(log.action) ?? { action: log.action, sucesso: 0, erros: 0, total: 0 };
+      cur.total++;
+      if (log.status === "error") cur.erros++;
+      if (log.status === "success") cur.sucesso++;
+      actionMap.set(log.action, cur);
+    });
+
+    // Merge real n8n executions from the n8n API (gives execucoes / sucesso / erros)
+    try {
+      const data = await invokeEdgeFunction<{ ok?: boolean; executions?: Array<{ status?: string; finished?: boolean; startedAt?: string; stoppedAt?: string }> }>(
+        "n8n-workflows",
+        { body: { operation: "executions", organization_id: organizationId, limit: 100 } },
+      );
+      const sinceMs = Date.now() - days * 24 * 3600 * 1000;
+      const execRows = data?.executions ?? [];
+      execRows.forEach((ex) => {
+        const ts = ex.startedAt ?? ex.stoppedAt;
+        if (!ts) return;
+        const t = new Date(ts).getTime();
+        if (Number.isNaN(t) || t < sinceMs) return;
+        const k = new Date(ts).toISOString().slice(0, 10);
+        if (!n8nDays[k]) return;
+        n8nDays[k].execucoes++;
+        const status = String(ex.status ?? "").toLowerCase();
+        const isError = status === "error" || status === "failed" || ex.finished === false;
+        if (isError) n8nDays[k].erros++;
+        else n8nDays[k].sucesso++;
       });
-      setN8nSeries(Object.values(n8nDays));
-      setN8nActions(Array.from(actionMap.values()).sort((a, b) => b.total - a.total));
-
-      const ativos = workflowRows.filter((w) => w.is_active).length;
-      const inativos = workflowRows.filter((w) => !w.is_active).length;
-      const sincronizados = workflowRows.filter((w) => w.n8n_workflow_id && w.last_synced_at && new Date(w.last_synced_at) >= new Date(w.updated_at)).length;
-      const pendentes = workflowRows.filter((w) => !w.n8n_workflow_id || !w.last_synced_at || new Date(w.updated_at) > new Date(w.last_synced_at)).length;
-      setWorkflowHealth([
-        { status: "Ativos", total: ativos, fill: "hsl(var(--success))" },
-        { status: "Inativos", total: inativos, fill: "hsl(var(--muted-foreground))" },
-        { status: "Sincronizados", total: sincronizados, fill: "hsl(var(--primary))" },
-        { status: "Pendentes", total: pendentes, fill: "hsl(var(--warning))" },
-      ]);
-
-      // n8n ticket events
-      const ticketDays: Record<string, N8nTicketDaySeries> = {};
-      for (let i = days - 1; i >= 0; i--) {
-        const d = new Date(); d.setDate(d.getDate() - i);
-        const key = d.toISOString().slice(0, 10);
-        ticketDays[key] = { day: key.slice(5), date: key, criados: 0, comentados: 0 };
+      const total = execRows.length;
+      if (total > 0) {
+        const errors = execRows.filter((ex) => {
+          const status = String(ex.status ?? "").toLowerCase();
+          return status === "error" || status === "failed" || ex.finished === false;
+        }).length;
+        actionMap.set("execute", { action: "execute", sucesso: total - errors, erros: errors, total });
       }
-      let n8nCreated = 0, n8nCommented = 0;
-      ticketEvents.forEach((ev) => {
-        const k = (ev.created_at as string).slice(0, 10);
-        if (!ticketDays[k]) return;
-        if (ev.event_type === "n8n_created") { ticketDays[k].criados++; n8nCreated++; }
-        else if (ev.event_type === "n8n_commented") { ticketDays[k].comentados++; n8nCommented++; }
-      });
-      setN8nTicketSeries(Object.values(ticketDays));
+    } catch {
+      // n8n indisponível — mantém apenas dados locais
+    }
 
-      // Top instances
-      const instMap = new Map<string, number>();
-      messageRows.forEach((m) => instMap.set(m.instance_id, (instMap.get(m.instance_id) ?? 0) + 1));
-      const top = Array.from(instMap.entries())
-        .map(([id, total]) => {
-          const i = instanceList.find((x) => x.id === id);
-          return { id, name: i?.name || i?.instance_name || "—", total };
-        })
-        .sort((a, b) => b.total - a.total)
-        .slice(0, 6);
-      setTopInstances(top);
+    setN8nSeries(Object.values(n8nDays));
+    setN8nActions(Array.from(actionMap.values()).sort((a, b) => b.total - a.total));
 
-      // Ticket status
-      const statusMap = new Map<string, number>();
-      ticketRows.forEach((t) => statusMap.set(t.status, (statusMap.get(t.status) ?? 0) + 1));
-      setTicketStatus(Array.from(statusMap.entries()).map(([status, total]) => ({
-        status, total, fill: STATUS_COLORS[status] ?? "hsl(var(--muted-foreground))",
-      })));
+    const ativos = workflowRows.filter((w) => w.is_active).length;
+    const inativos = workflowRows.filter((w) => !w.is_active).length;
+    const sincronizados = workflowRows.filter((w) => w.n8n_workflow_id && w.last_synced_at && new Date(w.last_synced_at) >= new Date(w.updated_at)).length;
+    const pendentes = workflowRows.filter((w) => !w.n8n_workflow_id || !w.last_synced_at || new Date(w.updated_at) > new Date(w.last_synced_at)).length;
+    setWorkflowHealth([
+      { status: "Ativos", total: ativos, fill: "hsl(var(--success))" },
+      { status: "Inativos", total: inativos, fill: "hsl(var(--muted-foreground))" },
+      { status: "Sincronizados", total: sincronizados, fill: "hsl(var(--primary))" },
+      { status: "Pendentes", total: pendentes, fill: "hsl(var(--warning))" },
+    ]);
 
-      // Rule performance
-      const rmap = new Map<string, { matched: number; total: number }>();
-      executionRows.forEach((e) => {
-        const cur = rmap.get(e.rule_id) ?? { matched: 0, total: 0 };
-        cur.total++;
-        if (e.matched) cur.matched++;
-        rmap.set(e.rule_id, cur);
-      });
-      const ruleIds = Array.from(rmap.keys());
-      const rules = ruleIds.length
-        ? ((await supabase.from("automation_rules").select("id, name").in("id", ruleIds)).data ?? []) as RuleRow[]
-        : [];
-      setByRule(rules.map((r) => {
-        const stats = rmap.get(r.id)!;
-        return { name: r.name, execucoes: stats.total, disparos: stats.matched, taxa: stats.total ? (stats.matched / stats.total) * 100 : 0 };
-      }).sort((a, b) => b.execucoes - a.execucoes));
+    // n8n ticket events
+    const ticketDays: Record<string, N8nTicketDaySeries> = {};
+    for (let i = days - 1; i >= 0; i--) {
+      const d = new Date(); d.setDate(d.getDate() - i);
+      const key = d.toISOString().slice(0, 10);
+      ticketDays[key] = { day: key.slice(5), date: key, criados: 0, comentados: 0 };
+    }
+    let n8nCreated = 0, n8nCommented = 0;
+    ticketEvents.forEach((ev) => {
+      const k = (ev.created_at as string).slice(0, 10);
+      if (!ticketDays[k]) return;
+      if (ev.event_type === "n8n_created") { ticketDays[k].criados++; n8nCreated++; }
+      else if (ev.event_type === "n8n_commented") { ticketDays[k].comentados++; n8nCommented++; }
+    });
+    setN8nTicketSeries(Object.values(ticketDays));
 
-      const ruleHits = executionRows.filter((e) => e.matched).length;
-      setTotals({
-        messages: messageRows.length,
-        tickets: ticketRows.length,
-        n8nCreated,
-        n8nCommented,
-        ruleHits,
-        ruleTotal: executionRows.length,
-        prevMessages: (prevMsgs ?? []).length,
-        prevTickets: (prevTk ?? []).length,
-      });
-    })();
+    // Top instances
+    const instMap = new Map<string, number>();
+    messageRows.forEach((m) => instMap.set(m.instance_id, (instMap.get(m.instance_id) ?? 0) + 1));
+    const top = Array.from(instMap.entries())
+      .map(([id, total]) => {
+        const i = instanceList.find((x) => x.id === id);
+        return { id, name: i?.name || i?.instance_name || "—", total };
+      })
+      .sort((a, b) => b.total - a.total)
+      .slice(0, 6);
+    setTopInstances(top);
+
+    // Ticket status
+    const statusMap = new Map<string, number>();
+    ticketRows.forEach((t) => statusMap.set(t.status, (statusMap.get(t.status) ?? 0) + 1));
+    setTicketStatus(Array.from(statusMap.entries()).map(([status, total]) => ({
+      status, total, fill: STATUS_COLORS[status] ?? "hsl(var(--muted-foreground))",
+    })));
+
+    // Rule performance
+    const rmap = new Map<string, { matched: number; total: number }>();
+    executionRows.forEach((e) => {
+      const cur = rmap.get(e.rule_id) ?? { matched: 0, total: 0 };
+      cur.total++;
+      if (e.matched) cur.matched++;
+      rmap.set(e.rule_id, cur);
+    });
+    const ruleIds = Array.from(rmap.keys());
+    const rules = ruleIds.length
+      ? ((await supabase.from("automation_rules").select("id, name").in("id", ruleIds)).data ?? []) as RuleRow[]
+      : [];
+    setByRule(rules.map((r) => {
+      const stats = rmap.get(r.id)!;
+      return { name: r.name, execucoes: stats.total, disparos: stats.matched, taxa: stats.total ? (stats.matched / stats.total) * 100 : 0 };
+    }).sort((a, b) => b.execucoes - a.execucoes));
+
+    const ruleHits = executionRows.filter((e) => e.matched).length;
+    setTotals({
+      messages: messageRows.length,
+      tickets: ticketRows.length,
+      n8nCreated,
+      n8nCommented,
+      ruleHits,
+      ruleTotal: executionRows.length,
+      prevMessages: (prevMsgs ?? []).length,
+      prevTickets: (prevTk ?? []).length,
+    });
   }, [organizationId, instanceFilter, conversationFilter, period]);
+
+  useEffect(() => {
+    setTicketPage(1);
+    void load();
+  }, [load]);
+
+  useAutoRefresh(load, 30000, !!organizationId);
 
   const messagesDelta = useMemo(() => totals.prevMessages ? ((totals.messages - totals.prevMessages) / totals.prevMessages) * 100 : undefined, [totals]);
   const ticketsDelta = useMemo(() => totals.prevTickets ? ((totals.tickets - totals.prevTickets) / totals.prevTickets) * 100 : undefined, [totals]);

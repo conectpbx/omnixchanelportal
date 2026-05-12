@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useActiveOrg } from "@/hooks/useActiveOrg";
+import { useAutoRefresh } from "@/hooks/useAutoRefresh";
 import { Card, CardContent } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
@@ -11,18 +12,19 @@ export default function Logs() {
   const [level, setLevel] = useState<string>("all");
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
+  const load = useCallback(async (showSpinner = false) => {
     if (!organizationId) return;
-    (async () => {
-      setLoading(true);
-      let q = supabase.from("event_logs").select("*").eq("organization_id", organizationId)
-        .order("created_at", { ascending: false }).limit(300);
-      if (level !== "all") q = q.eq("level", level as any);
-      const { data } = await q;
-      setItems(data ?? []);
-      setLoading(false);
-    })();
+    if (showSpinner) setLoading(true);
+    let q = supabase.from("event_logs").select("*").eq("organization_id", organizationId)
+      .order("created_at", { ascending: false }).limit(300);
+    if (level !== "all") q = q.eq("level", level as any);
+    const { data } = await q;
+    setItems(data ?? []);
+    setLoading(false);
   }, [organizationId, level]);
+
+  useEffect(() => { void load(true); }, [load]);
+  useAutoRefresh(() => load(false), 15000, !!organizationId);
 
   return (
     <div className="space-y-6 animate-fade-up">

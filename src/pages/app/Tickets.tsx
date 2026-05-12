@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useActiveOrg } from "@/hooks/useActiveOrg";
+import { useAutoRefresh } from "@/hooks/useAutoRefresh";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Ticket as TicketIcon } from "lucide-react";
@@ -10,17 +11,27 @@ export default function Tickets() {
   const [items, setItems] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const load = useCallback(async (showSpinner = false) => {
+    if (!organizationId) return;
+    if (showSpinner) setLoading(true);
+    const { data } = await supabase.from("zoho_tickets")
+      .select("*").eq("organization_id", organizationId)
+      .order("created_at", { ascending: false }).limit(200);
+    setItems(data ?? []);
+    setLoading(false);
+  }, [organizationId]);
+
+  useEffect(() => { void load(true); }, [load]);
+  useAutoRefresh(() => load(false), 20000, !!organizationId);
+
   useEffect(() => {
     if (!organizationId) return;
-    (async () => {
-      setLoading(true);
-      const { data } = await supabase.from("zoho_tickets")
-        .select("*").eq("organization_id", organizationId)
-        .order("created_at", { ascending: false }).limit(200);
-      setItems(data ?? []);
-      setLoading(false);
-    })();
-  }, [organizationId]);
+    const ch = supabase.channel(`tickets:${organizationId}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "zoho_tickets", filter: `organization_id=eq.${organizationId}` },
+        () => { void load(false); }
+      ).subscribe();
+    return () => { supabase.removeChannel(ch); };
+  }, [organizationId, load]);
 
   return (
     <div className="space-y-6 animate-fade-up">
