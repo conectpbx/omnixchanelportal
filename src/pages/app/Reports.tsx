@@ -377,6 +377,28 @@ export default function Reports() {
 
   useAutoRefresh(load, 30000, !!organizationId);
 
+  // Realtime: refresh n8n-related cards as soon as related rows change.
+  useEffect(() => {
+    if (!organizationId) return;
+    let timer: number | undefined;
+    const trigger = () => {
+      if (timer) window.clearTimeout(timer);
+      timer = window.setTimeout(() => { void load(); }, 600);
+    };
+    const filter = `organization_id=eq.${organizationId}`;
+    const ch = supabase.channel(`reports-n8n:${organizationId}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "automation_workflow_logs", filter }, trigger)
+      .on("postgres_changes", { event: "*", schema: "public", table: "automation_workflows", filter }, trigger)
+      .on("postgres_changes", { event: "*", schema: "public", table: "ticket_events", filter }, trigger)
+      .on("postgres_changes", { event: "*", schema: "public", table: "rule_executions", filter }, trigger)
+      .on("postgres_changes", { event: "*", schema: "public", table: "zoho_tickets", filter }, trigger)
+      .subscribe();
+    return () => {
+      if (timer) window.clearTimeout(timer);
+      supabase.removeChannel(ch);
+    };
+  }, [organizationId, load]);
+
   const messagesDelta = useMemo(() => totals.prevMessages ? ((totals.messages - totals.prevMessages) / totals.prevMessages) * 100 : undefined, [totals]);
   const ticketsDelta = useMemo(() => totals.prevTickets ? ((totals.tickets - totals.prevTickets) / totals.prevTickets) * 100 : undefined, [totals]);
   const conversionRate = totals.messages ? ((totals.tickets / totals.messages) * 100).toFixed(1) : "0.0";
