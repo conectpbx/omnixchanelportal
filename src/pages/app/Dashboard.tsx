@@ -211,6 +211,8 @@ export default function Dashboard() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [organizationId]);
 
+  useAutoRefresh(() => { void loadDashboard(false); void fetchExecutions(); }, 30000, !!organizationId);
+
   if (!organizationId) {
     return <EmptyOrg />;
   }
