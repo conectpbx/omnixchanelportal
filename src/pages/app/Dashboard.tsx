@@ -123,7 +123,7 @@ export default function Dashboard() {
     return () => { supabase.removeChannel(ch); };
   }, [organizationId, loadDashboard]);
 
-  useAutoRefresh(() => { void loadDashboard(false); void fetchExecutions(); }, 30000, !!organizationId);
+  
 
   const fetchEvolutionInstances = async () => {
     if (instances.length === 0) {
