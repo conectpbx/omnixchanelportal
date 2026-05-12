@@ -1,6 +1,7 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { invokeEdgeFunction } from "@/lib/edge-functions";
+import { useAutoRefresh } from "@/hooks/useAutoRefresh";
 import { useActiveOrg } from "@/hooks/useActiveOrg";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Activity, CheckCircle2, MessageSquare, Workflow, Ticket, AlertTriangle, Smartphone, Cloud, RefreshCw, PlayCircle, ChevronRight, XCircle, Loader2, Clock, Zap, Code2, Hash, Timer, AlertCircle, Inbox } from "lucide-react";
