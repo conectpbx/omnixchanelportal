@@ -869,10 +869,10 @@ export default function Reports() {
               <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
               <XAxis dataKey="day" stroke="hsl(var(--muted-foreground))" fontSize={11} tickLine={false} axisLine={false} />
               <YAxis stroke="hsl(var(--muted-foreground))" fontSize={11} tickLine={false} axisLine={false} />
-              <Tooltip contentStyle={tooltipStyle} />
+              <Tooltip content={<ChartTooltip />} cursor={{ fill: "hsl(var(--muted) / 0.4)" }} />
               <Legend wrapperStyle={{ fontSize: 12 }} iconType="circle" />
-              <Area type="monotone" dataKey="mensagens" name="Mensagens" stroke="hsl(var(--primary))" strokeWidth={2} fill="url(#gradMsg)" className="cursor-pointer" onClick={(payload) => openDayDetail(payload, "messages", "mensagens", "Mensagens")} />
-              <Area type="monotone" dataKey="tickets" name="Tickets" stroke="hsl(var(--accent))" strokeWidth={2} fill="url(#gradTk)" className="cursor-pointer" onClick={(payload) => openDayDetail(payload, "tickets", "tickets", "Tickets")} />
+              <Area type="natural" dataKey="mensagens" name="Mensagens" stroke="hsl(var(--primary))" strokeWidth={2} fill="url(#gradMsg)" className="cursor-pointer" onClick={(payload) => openDayDetail(payload, "messages", "mensagens", "Mensagens")} />
+              <Area type="natural" dataKey="tickets" name="Tickets" stroke="hsl(var(--accent))" strokeWidth={2} fill="url(#gradTk)" className="cursor-pointer" onClick={(payload) => openDayDetail(payload, "tickets", "tickets", "Tickets")} />
             </AreaChart>
           </ResponsiveContainer>
         </CardContent>
@@ -891,7 +891,7 @@ export default function Reports() {
                 <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
                 <XAxis dataKey="day" stroke="hsl(var(--muted-foreground))" fontSize={11} tickLine={false} axisLine={false} />
                 <YAxis stroke="hsl(var(--muted-foreground))" fontSize={11} tickLine={false} axisLine={false} />
-                <Tooltip contentStyle={tooltipStyle} />
+                <Tooltip content={<ChartTooltip />} cursor={{ fill: "hsl(var(--muted) / 0.4)" }} />
                 <Legend wrapperStyle={{ fontSize: 12 }} iconType="circle" />
                 <Bar dataKey="grupos" name="Grupos" stackId="a" fill="hsl(var(--primary))" radius={[0, 0, 0, 0]} className="cursor-pointer" onClick={(payload) => openDayDetail(payload, "messages", "grupos", "Mensagens em grupos")} />
                 <Bar dataKey="individuais" name="Individuais" stackId="a" fill="hsl(var(--accent))" radius={[6, 6, 0, 0]} className="cursor-pointer" onClick={(payload) => openDayDetail(payload, "messages", "individuais", "Mensagens individuais")} />
@@ -915,7 +915,7 @@ export default function Reports() {
                   <Pie data={ticketStatus} dataKey="total" nameKey="status" cx="50%" cy="50%" innerRadius={50} outerRadius={85} paddingAngle={2} className="cursor-pointer" onClick={(payload) => openItemDetail(payload, { type: "tickets", label: "Tickets por status" })}>
                     {ticketStatus.map((entry, i) => <Cell key={i} fill={entry.fill} />)}
                   </Pie>
-                  <Tooltip contentStyle={tooltipStyle} />
+                  <Tooltip content={<ChartTooltip />} cursor={{ fill: "hsl(var(--muted) / 0.4)" }} />
                   <Legend wrapperStyle={{ fontSize: 12 }} iconType="circle" />
                 </PieChart>
               </ResponsiveContainer>
@@ -953,10 +953,10 @@ export default function Reports() {
                 <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
                 <XAxis dataKey="day" stroke="hsl(var(--muted-foreground))" fontSize={11} tickLine={false} axisLine={false} />
                 <YAxis stroke="hsl(var(--muted-foreground))" fontSize={11} tickLine={false} axisLine={false} />
-                <Tooltip contentStyle={tooltipStyle} />
+                <Tooltip content={<ChartTooltip />} cursor={{ fill: "hsl(var(--muted) / 0.4)" }} />
                 <Legend wrapperStyle={{ fontSize: 12 }} iconType="circle" />
-                <Area type="monotone" dataKey="sucesso" name="Sucesso" stroke="hsl(var(--success))" strokeWidth={2} fill="url(#gradOk)" className="cursor-pointer" onClick={(payload) => openDayDetail(payload, "n8n", "sucesso", "n8n com sucesso")} />
-                <Area type="monotone" dataKey="erros" name="Erros" stroke="hsl(var(--destructive))" strokeWidth={2} fill="url(#gradErr)" className="cursor-pointer" onClick={(payload) => openDayDetail(payload, "n8n", "erros", "n8n com erros")} />
+                <Area type="natural" dataKey="sucesso" name="Sucesso" stroke="hsl(var(--success))" strokeWidth={2} fill="url(#gradOk)" className="cursor-pointer" onClick={(payload) => openDayDetail(payload, "n8n", "sucesso", "n8n com sucesso")} />
+                <Area type="natural" dataKey="erros" name="Erros" stroke="hsl(var(--destructive))" strokeWidth={2} fill="url(#gradErr)" className="cursor-pointer" onClick={(payload) => openDayDetail(payload, "n8n", "erros", "n8n com erros")} />
               </AreaChart>
             </ResponsiveContainer>
           </CardContent>
@@ -972,7 +972,7 @@ export default function Reports() {
             <ResponsiveContainer width="100%" height="100%">
               <RadialBarChart innerRadius="25%" outerRadius="100%" data={workflowHealth} startAngle={90} endAngle={-270}>
                 <RadialBar background dataKey="total" cornerRadius={8} />
-                <Tooltip contentStyle={tooltipStyle} />
+                <Tooltip content={<ChartTooltip />} cursor={{ fill: "hsl(var(--muted) / 0.4)" }} />
                 <Legend iconSize={10} layout="vertical" verticalAlign="middle" align="right" wrapperStyle={{ fontSize: 12 }} />
               </RadialBarChart>
             </ResponsiveContainer>
@@ -992,7 +992,7 @@ export default function Reports() {
               <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
               <XAxis dataKey="day" stroke="hsl(var(--muted-foreground))" fontSize={11} tickLine={false} axisLine={false} />
               <YAxis allowDecimals={false} stroke="hsl(var(--muted-foreground))" fontSize={11} tickLine={false} axisLine={false} />
-              <Tooltip contentStyle={tooltipStyle} />
+              <Tooltip content={<ChartTooltip />} cursor={{ fill: "hsl(var(--muted) / 0.4)" }} />
               <Legend wrapperStyle={{ fontSize: 12 }} iconType="circle" />
               <Bar dataKey="criados" name="Tickets criados" fill="hsl(var(--primary))" radius={[6, 6, 0, 0]} className="cursor-pointer" onClick={(payload) => openDayDetail(payload, "ticket_events", "criados", "Tickets criados via n8n")} />
               <Bar dataKey="comentados" name="Comentários" fill="hsl(var(--accent))" radius={[6, 6, 0, 0]} className="cursor-pointer" onClick={(payload) => openDayDetail(payload, "ticket_events", "comentados", "Comentários via n8n")} />
@@ -1017,7 +1017,7 @@ export default function Reports() {
                   <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" horizontal={false} />
                   <XAxis type="number" stroke="hsl(var(--muted-foreground))" fontSize={11} tickLine={false} axisLine={false} />
                   <YAxis type="category" dataKey="name" stroke="hsl(var(--muted-foreground))" fontSize={11} width={120} tickLine={false} axisLine={false} />
-                  <Tooltip contentStyle={tooltipStyle} />
+                  <Tooltip content={<ChartTooltip />} cursor={{ fill: "hsl(var(--muted) / 0.4)" }} />
                   <Bar dataKey="total" name="Mensagens" fill="hsl(var(--primary))" radius={[0, 6, 6, 0]} className="cursor-pointer" onClick={(payload) => openItemDetail(payload, { type: "messages", label: "Mensagens por instância" })} />
                 </BarChart>
               </ResponsiveContainer>
@@ -1040,7 +1040,7 @@ export default function Reports() {
                   <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" horizontal={false} />
                   <XAxis type="number" allowDecimals={false} stroke="hsl(var(--muted-foreground))" fontSize={11} tickLine={false} axisLine={false} />
                   <YAxis type="category" dataKey="action" stroke="hsl(var(--muted-foreground))" fontSize={11} width={110} tickLine={false} axisLine={false} />
-                  <Tooltip contentStyle={tooltipStyle} />
+                  <Tooltip content={<ChartTooltip />} cursor={{ fill: "hsl(var(--muted) / 0.4)" }} />
                   <Legend wrapperStyle={{ fontSize: 12 }} iconType="circle" />
                   <Bar dataKey="sucesso" name="Sucesso" stackId="a" fill="hsl(var(--success))" className="cursor-pointer" onClick={(payload) => openItemDetail(payload, { type: "n8n", label: "Operações n8n por tipo" })} />
                   <Bar dataKey="erros" name="Erros" stackId="a" fill="hsl(var(--destructive))" radius={[0, 6, 6, 0]} className="cursor-pointer" onClick={(payload) => openItemDetail(payload, { type: "n8n", label: "Operações n8n por tipo" })} />
