@@ -386,12 +386,15 @@ export default function Reports() {
       timer = window.setTimeout(() => { void load(); }, 600);
     };
     const filter = `organization_id=eq.${organizationId}`;
-    const ch = supabase.channel(`reports-n8n:${organizationId}`)
+    const ch = supabase.channel(`reports-realtime:${organizationId}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "automation_workflow_logs", filter }, trigger)
       .on("postgres_changes", { event: "*", schema: "public", table: "automation_workflows", filter }, trigger)
       .on("postgres_changes", { event: "*", schema: "public", table: "ticket_events", filter }, trigger)
       .on("postgres_changes", { event: "*", schema: "public", table: "rule_executions", filter }, trigger)
       .on("postgres_changes", { event: "*", schema: "public", table: "zoho_tickets", filter }, trigger)
+      .on("postgres_changes", { event: "*", schema: "public", table: "evolution_messages", filter }, trigger)
+      .on("postgres_changes", { event: "*", schema: "public", table: "evolution_instances", filter }, trigger)
+      .on("postgres_changes", { event: "*", schema: "public", table: "automation_rules", filter }, trigger)
       .subscribe();
     return () => {
       if (timer) window.clearTimeout(timer);
