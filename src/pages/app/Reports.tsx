@@ -114,12 +114,33 @@ function KpiCard({ icon: Icon, label, value, delta, hint, tone = "primary" }: {
 }
 
 const tooltipStyle = {
-  background: "hsl(var(--card))",
+  background: "hsl(var(--card) / 0.95)",
   border: "1px solid hsl(var(--border))",
-  borderRadius: 12,
-  boxShadow: "0 10px 30px -10px hsl(222 47% 11% / .15)",
+  borderRadius: 14,
+  boxShadow: "0 20px 48px -16px hsl(222 47% 11% / .25)",
   fontSize: 12,
+  backdropFilter: "blur(8px)",
+  padding: "10px 12px",
 };
+
+type TooltipPayloadItem = { name?: string; value?: number | string; color?: string; dataKey?: string };
+function ChartTooltip({ active, payload, label }: { active?: boolean; payload?: TooltipPayloadItem[]; label?: string }) {
+  if (!active || !payload?.length) return null;
+  return (
+    <div style={tooltipStyle}>
+      {label && <div className="text-[11px] font-semibold text-foreground mb-1.5 uppercase tracking-wide">{label}</div>}
+      <div className="space-y-1">
+        {payload.map((item, i) => (
+          <div key={i} className="flex items-center gap-2 text-xs">
+            <span className="h-2 w-2 rounded-full" style={{ background: item.color }} />
+            <span className="text-muted-foreground">{item.name}</span>
+            <span className="ml-auto font-semibold tabular-nums text-foreground">{Number(item.value ?? 0).toLocaleString("pt-BR")}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 function formatDateTime(value?: string | null) {
   return value ? new Date(value).toLocaleString("pt-BR") : "—";
