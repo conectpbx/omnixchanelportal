@@ -391,20 +391,39 @@ export default function Reports() {
     });
   }, [organizationId, instanceFilter, conversationFilter, period]);
 
+  const refresh = useCallback(() => {
+    startTransition(() => { void load(); });
+  }, [load]);
+
   useEffect(() => {
     setTicketPage(1);
     void load();
   }, [load]);
 
-  useAutoRefresh(load, 30000, !!organizationId);
+  // Realtime status drives polling cadence: 60s when subscribed (fallback), 25s when offline.
+  const [realtimeOk, setRealtimeOk] = useState(false);
+  useAutoRefresh(refresh, realtimeOk ? 60000 : 25000, !!organizationId);
 
   // Realtime: refresh n8n-related cards as soon as related rows change.
+  // Uses a leading-edge + trailing debounce to coalesce bursts and avoid flicker.
+  const lastRunRef = useRef(0);
+  const trailingTimerRef = useRef<number | undefined>(undefined);
   useEffect(() => {
     if (!organizationId) return;
-    let timer: number | undefined;
+    const MIN_GAP = 1500; // ms — coalesce bursts within this window
     const trigger = () => {
-      if (timer) window.clearTimeout(timer);
-      timer = window.setTimeout(() => { void load(); }, 600);
+      const now = Date.now();
+      const since = now - lastRunRef.current;
+      if (since >= MIN_GAP) {
+        lastRunRef.current = now;
+        refresh();
+      } else {
+        if (trailingTimerRef.current) window.clearTimeout(trailingTimerRef.current);
+        trailingTimerRef.current = window.setTimeout(() => {
+          lastRunRef.current = Date.now();
+          refresh();
+        }, MIN_GAP - since);
+      }
     };
     const filter = `organization_id=eq.${organizationId}`;
     const ch = supabase.channel(`reports-realtime:${organizationId}`)
@@ -416,12 +435,15 @@ export default function Reports() {
       .on("postgres_changes", { event: "*", schema: "public", table: "evolution_messages", filter }, trigger)
       .on("postgres_changes", { event: "*", schema: "public", table: "evolution_instances", filter }, trigger)
       .on("postgres_changes", { event: "*", schema: "public", table: "automation_rules", filter }, trigger)
-      .subscribe();
+      .subscribe((status) => {
+        setRealtimeOk(status === "SUBSCRIBED");
+      });
     return () => {
-      if (timer) window.clearTimeout(timer);
+      if (trailingTimerRef.current) window.clearTimeout(trailingTimerRef.current);
       supabase.removeChannel(ch);
+      setRealtimeOk(false);
     };
-  }, [organizationId, load]);
+  }, [organizationId, refresh]);
 
   const messagesDelta = useMemo(() => totals.prevMessages ? ((totals.messages - totals.prevMessages) / totals.prevMessages) * 100 : undefined, [totals]);
   const ticketsDelta = useMemo(() => totals.prevTickets ? ((totals.tickets - totals.prevTickets) / totals.prevTickets) * 100 : undefined, [totals]);
