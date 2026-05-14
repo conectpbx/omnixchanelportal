@@ -80,9 +80,11 @@ export default function Dashboard() {
       supabase.from("evolution_instances").select("id, name, instance_name, status, last_polled_at, last_seen_at, poll_interval_sec").eq("organization_id", organizationId).order("created_at", { ascending: false }),
       supabase.from("automation_workflows").select("id, name, is_active, n8n_workflow_id, last_synced_at, updated_at").eq("organization_id", organizationId),
       supabase.from("automation_workflow_logs").select("id, workflow_id, action, status, message, created_at").eq("organization_id", organizationId).gte("created_at", since).order("created_at", { ascending: false }).limit(10),
-      supabase.from("ticket_events").select("*", { count: "exact", head: true }).eq("organization_id", organizationId).eq("event_type", "n8n_created").gte("created_at", since),
-      supabase.from("ticket_events").select("*", { count: "exact", head: true }).eq("organization_id", organizationId).eq("event_type", "n8n_commented").gte("created_at", since),
+      supabase.from("ticket_events").select("event_type").eq("organization_id", organizationId).in("event_type", ["n8n_created", "n8n_commented"]).gte("created_at", since),
     ]);
+    const ticketEventRows = (nt.data ?? []) as { event_type: string }[];
+    const n8nCreatedCount = ticketEventRows.filter((row) => row.event_type === "n8n_created").length;
+    const n8nCommentedCount = ticketEventRows.filter((row) => row.event_type === "n8n_commented").length;
     const workflowRows = (workflows.data ?? []) as WorkflowRow[];
     const logRows = (n8nLogs.data ?? []) as WorkflowLog[];
     const n8nErrors = logRows.filter((log) => log.status === "error").length;
