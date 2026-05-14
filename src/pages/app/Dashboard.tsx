@@ -121,6 +121,9 @@ export default function Dashboard() {
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "event_logs", filter: `organization_id=eq.${organizationId}` },
         (p) => setRecent((prev) => [p.new as EventLog, ...prev].slice(0, 8))
       )
+      .on("postgres_changes", { event: "*", schema: "public", table: "ticket_events", filter: `organization_id=eq.${organizationId}` },
+        () => { void loadDashboard(false); }
+      )
       .subscribe();
     return () => { supabase.removeChannel(ch); };
   }, [organizationId, loadDashboard]);
