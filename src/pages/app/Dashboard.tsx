@@ -71,7 +71,7 @@ export default function Dashboard() {
     if (!organizationId) { setLoading(false); return; }
     if (showSpinner) setLoading(true);
     const since = new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString();
-    const [m, r, t, e, recents, inst, workflows, n8nLogs, nt, nc] = await Promise.all([
+    const [m, r, t, e, recents, inst, workflows, n8nLogs, nt] = await Promise.all([
       supabase.from("evolution_messages").select("*", { count: "exact", head: true }).eq("organization_id", organizationId).gte("message_timestamp", since),
       supabase.from("automation_rules").select("*", { count: "exact", head: true }).eq("organization_id", organizationId).eq("is_active", true),
       supabase.from("zoho_tickets").select("*", { count: "exact", head: true }).eq("organization_id", organizationId).gte("created_at", since),
