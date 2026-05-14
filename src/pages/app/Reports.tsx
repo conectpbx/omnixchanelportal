@@ -636,10 +636,11 @@ export default function Reports() {
       </div>
 
       {/* KPIs */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         <KpiCard icon={MessageSquare} label="Mensagens" value={totals.messages.toLocaleString("pt-BR")} delta={messagesDelta} hint={`${totals.prevMessages.toLocaleString("pt-BR")} no período anterior`} tone="primary" />
         <KpiCard icon={Ticket} label="Tickets criados" value={totals.tickets.toLocaleString("pt-BR")} delta={ticketsDelta} hint={`Conversão ${conversionRate}%`} tone="accent" />
-        <KpiCard icon={Zap} label="Eventos n8n" value={(totals.n8nCreated + totals.n8nCommented).toLocaleString("pt-BR")} hint={`${totals.n8nCreated} criados · ${totals.n8nCommented} comentários`} tone="success" />
+        <KpiCard icon={Zap} label="Tickets criados via n8n" value={totals.n8nCreated.toLocaleString("pt-BR")} hint="Eventos n8n_created no período" tone="success" />
+        <KpiCard icon={MessageSquare} label="Tickets comentados via n8n" value={totals.n8nCommented.toLocaleString("pt-BR")} hint="Eventos n8n_commented no período" tone="success" />
         <KpiCard icon={Activity} label="Taxa de match" value={`${ruleMatchRate}%`} hint={`${totals.ruleHits}/${totals.ruleTotal} execuções`} tone="warning" />
       </div>
 
