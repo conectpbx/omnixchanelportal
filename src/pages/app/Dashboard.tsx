@@ -71,7 +71,7 @@ export default function Dashboard() {
     if (!organizationId) { setLoading(false); return; }
     if (showSpinner) setLoading(true);
     const since = new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString();
-    const [m, r, t, e, recents, inst, workflows, n8nLogs, nt, nc] = await Promise.all([
+    const [m, r, t, e, recents, inst, workflows, n8nLogs, nt] = await Promise.all([
       supabase.from("evolution_messages").select("*", { count: "exact", head: true }).eq("organization_id", organizationId).gte("message_timestamp", since),
       supabase.from("automation_rules").select("*", { count: "exact", head: true }).eq("organization_id", organizationId).eq("is_active", true),
       supabase.from("zoho_tickets").select("*", { count: "exact", head: true }).eq("organization_id", organizationId).gte("created_at", since),
@@ -80,9 +80,11 @@ export default function Dashboard() {
       supabase.from("evolution_instances").select("id, name, instance_name, status, last_polled_at, last_seen_at, poll_interval_sec").eq("organization_id", organizationId).order("created_at", { ascending: false }),
       supabase.from("automation_workflows").select("id, name, is_active, n8n_workflow_id, last_synced_at, updated_at").eq("organization_id", organizationId),
       supabase.from("automation_workflow_logs").select("id, workflow_id, action, status, message, created_at").eq("organization_id", organizationId).gte("created_at", since).order("created_at", { ascending: false }).limit(10),
-      supabase.from("ticket_events").select("*", { count: "exact", head: true }).eq("organization_id", organizationId).eq("event_type", "n8n_created").gte("created_at", since),
-      supabase.from("ticket_events").select("*", { count: "exact", head: true }).eq("organization_id", organizationId).eq("event_type", "n8n_commented").gte("created_at", since),
+      supabase.from("ticket_events").select("event_type").eq("organization_id", organizationId).in("event_type", ["n8n_created", "n8n_commented"]).gte("created_at", since),
     ]);
+    const ticketEventRows = (nt.data ?? []) as { event_type: string }[];
+    const n8nCreatedCount = ticketEventRows.filter((row) => row.event_type === "n8n_created").length;
+    const n8nCommentedCount = ticketEventRows.filter((row) => row.event_type === "n8n_commented").length;
     const workflowRows = (workflows.data ?? []) as WorkflowRow[];
     const logRows = (n8nLogs.data ?? []) as WorkflowLog[];
     const n8nErrors = logRows.filter((log) => log.status === "error").length;
@@ -100,8 +102,8 @@ export default function Dashboard() {
       n8nErrors,
       n8nSuccessRate: n8nTotal ? Math.round((n8nSuccesses / n8nTotal) * 100) : 100,
       pendingSync: workflowRows.filter((workflow) => !workflow.n8n_workflow_id || !workflow.last_synced_at || new Date(workflow.updated_at) > new Date(workflow.last_synced_at)).length,
-      n8nTickets: nt.count ?? 0,
-      n8nComments: nc.count ?? 0,
+      n8nTickets: n8nCreatedCount,
+      n8nComments: n8nCommentedCount,
     }));
     setRecent(recents.data ?? []);
     setInstances(inst.data ?? []);
@@ -118,6 +120,9 @@ export default function Dashboard() {
       )
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "event_logs", filter: `organization_id=eq.${organizationId}` },
         (p) => setRecent((prev) => [p.new as EventLog, ...prev].slice(0, 8))
+      )
+      .on("postgres_changes", { event: "*", schema: "public", table: "ticket_events", filter: `organization_id=eq.${organizationId}` },
+        () => { void loadDashboard(false); }
       )
       .subscribe();
     return () => { supabase.removeChannel(ch); };
