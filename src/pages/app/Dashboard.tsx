@@ -102,8 +102,8 @@ export default function Dashboard() {
       n8nErrors,
       n8nSuccessRate: n8nTotal ? Math.round((n8nSuccesses / n8nTotal) * 100) : 100,
       pendingSync: workflowRows.filter((workflow) => !workflow.n8n_workflow_id || !workflow.last_synced_at || new Date(workflow.updated_at) > new Date(workflow.last_synced_at)).length,
-      n8nTickets: nt.count ?? 0,
-      n8nComments: nc.count ?? 0,
+      n8nTickets: n8nCreatedCount,
+      n8nComments: n8nCommentedCount,
     }));
     setRecent(recents.data ?? []);
     setInstances(inst.data ?? []);
