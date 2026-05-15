@@ -2,7 +2,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders, jsonResponse } from "../_shared/cors.ts";
 import { serviceClient } from "../_shared/logger.ts";
 
-type Operation = "sync" | "execute" | "delete" | "import" | "executions" | "execution_detail";
+type Operation = "sync" | "execute" | "delete" | "import" | "executions" | "execution_detail" | "ping";
 
 type RequestBody = {
   operation?: Operation;
@@ -12,48 +12,59 @@ type RequestBody = {
   limit?: number;
 };
 
+type N8nCreds = { baseUrl: string; apiKey: string };
+
 const roleAllowed = async (admin: any, userId: string, orgId: string) => {
   const checks = await Promise.all(["owner", "admin", "agent"].map((role) => admin.rpc("has_role", { _user_id: userId, _org_id: orgId, _role: role })));
   return checks.some(({ data }) => data === true);
 };
 
-const n8nRequest = async (path: string, init: RequestInit = {}) => {
-  const baseUrl = Deno.env.get("N8N_BASE_URL")?.replace(/\/$/, "");
-  const apiKey = Deno.env.get("N8N_API_KEY");
-  if (!baseUrl) throw new Error("N8N_BASE_URL não configurada");
-  if (!apiKey) throw new Error("N8N_API_KEY não configurada");
-
-  const response = await fetch(`${baseUrl}${path}`, {
-    ...init,
-    headers: {
-      "X-N8N-API-KEY": apiKey,
-      "Content-Type": "application/json",
-      ...(init.headers ?? {}),
-    },
-  });
-  const text = await response.text();
-  const data = text ? JSON.parse(text) : null;
-  if (!response.ok) throw new Error(`n8n API ${response.status}: ${text}`);
-  return data;
+const loadOrgN8nCreds = async (admin: any, orgId: string): Promise<N8nCreds | null> => {
+  const { data } = await admin
+    .from("n8n_integrations")
+    .select("base_url, api_key, is_active")
+    .eq("organization_id", orgId)
+    .maybeSingle();
+  if (!data || !data.is_active || !data.base_url || !data.api_key) return null;
+  return { baseUrl: String(data.base_url).replace(/\/$/, ""), apiKey: String(data.api_key) };
 };
 
-const updateN8nWorkflow = async (workflowId: string, payload: Record<string, unknown>) => {
-  try {
-    return await n8nRequest(`/api/v1/workflows/${workflowId}`, { method: "PUT", body: JSON.stringify(payload) });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Erro desconhecido";
-    if (!message.includes("405")) throw error;
-    return await n8nRequest(`/api/v1/workflows/${workflowId}`, { method: "PATCH", body: JSON.stringify(payload) });
-  }
-};
+const buildN8nClient = (creds: N8nCreds) => {
+  const n8nRequest = async (path: string, init: RequestInit = {}) => {
+    const response = await fetch(`${creds.baseUrl}${path}`, {
+      ...init,
+      headers: {
+        "X-N8N-API-KEY": creds.apiKey,
+        "Content-Type": "application/json",
+        ...(init.headers ?? {}),
+      },
+    });
+    const text = await response.text();
+    const data = text ? JSON.parse(text) : null;
+    if (!response.ok) throw new Error(`n8n API ${response.status}: ${text}`);
+    return data;
+  };
 
-const setN8nWorkflowActive = async (workflowId: string, active: boolean) => {
-  try {
-    return await n8nRequest(`/api/v1/workflows/${workflowId}/${active ? "activate" : "deactivate"}`, { method: "POST" });
-  } catch (error) {
-    console.warn(`Não foi possível ${active ? "ativar" : "desativar"} workflow ${workflowId}:`, error);
-    return null;
-  }
+  const updateN8nWorkflow = async (workflowId: string, payload: Record<string, unknown>) => {
+    try {
+      return await n8nRequest(`/api/v1/workflows/${workflowId}`, { method: "PUT", body: JSON.stringify(payload) });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Erro desconhecido";
+      if (!message.includes("405")) throw error;
+      return await n8nRequest(`/api/v1/workflows/${workflowId}`, { method: "PATCH", body: JSON.stringify(payload) });
+    }
+  };
+
+  const setN8nWorkflowActive = async (workflowId: string, active: boolean) => {
+    try {
+      return await n8nRequest(`/api/v1/workflows/${workflowId}/${active ? "activate" : "deactivate"}`, { method: "POST" });
+    } catch (error) {
+      console.warn(`Não foi possível ${active ? "ativar" : "desativar"} workflow ${workflowId}:`, error);
+      return null;
+    }
+  };
+
+  return { n8nRequest, updateN8nWorkflow, setN8nWorkflowActive };
 };
 
 Deno.serve(async (req) => {
