@@ -102,7 +102,7 @@ Deno.serve(async (req) => {
   if (!allowed) return jsonResponse({ error: "forbidden" }, 403);
 
   const creds = await loadOrgN8nCreds(admin, organizationId);
-  if (!creds) return jsonResponse({ error: "n8n_not_configured" }, 412);
+  if (!creds) return jsonResponse({ ok: false, error: "n8n_not_configured" }, 200);
   const { n8nRequest, updateN8nWorkflow, setN8nWorkflowActive } = buildN8nClient(creds);
 
   if (operation === "ping") {
