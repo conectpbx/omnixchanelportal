@@ -84,13 +84,26 @@ Deno.serve(async (req) => {
   const operation = body.operation;
   const organizationId = body.organization_id;
   const workflowId = body.workflow_id;
-  if (!operation || !["sync", "execute", "delete", "import", "executions", "execution_detail"].includes(operation)) return jsonResponse({ error: "invalid_operation" }, 400);
+  if (!operation || !["sync", "execute", "delete", "import", "executions", "execution_detail", "ping"].includes(operation)) return jsonResponse({ error: "invalid_operation" }, 400);
   if (!organizationId) return jsonResponse({ error: "missing_required_fields" }, 400);
-  if (!["import", "executions", "execution_detail"].includes(operation) && !workflowId) return jsonResponse({ error: "missing_required_fields" }, 400);
+  if (!["import", "executions", "execution_detail", "ping"].includes(operation) && !workflowId) return jsonResponse({ error: "missing_required_fields" }, 400);
   if (operation === "execution_detail" && !body.execution_id) return jsonResponse({ error: "missing_execution_id" }, 400);
 
   const admin = serviceClient();
   if (!(await roleAllowed(admin, userRes.user.id, organizationId))) return jsonResponse({ error: "forbidden" }, 403);
+
+  const creds = await loadOrgN8nCreds(admin, organizationId);
+  if (!creds) return jsonResponse({ error: "n8n_not_configured" }, 412);
+  const { n8nRequest, updateN8nWorkflow, setN8nWorkflowActive } = buildN8nClient(creds);
+
+  if (operation === "ping") {
+    try {
+      await n8nRequest("/api/v1/workflows?limit=1");
+      return jsonResponse({ ok: true });
+    } catch (error) {
+      return jsonResponse({ error: error instanceof Error ? error.message : "Erro desconhecido" }, 502);
+    }
+  }
 
   const flowFromN8n = (n8nWorkflow: any) => ({
     nodes: (n8nWorkflow.nodes ?? []).map((node: any, index: number) => ({
