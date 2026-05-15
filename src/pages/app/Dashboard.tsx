@@ -43,6 +43,15 @@ type N8nExecutionDetail = N8nExecution & {
   workflowData?: { name?: string; nodes?: Array<{ name?: string; type?: string }> };
 };
 
+function Field({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="text-[10px] uppercase tracking-wide text-muted-foreground">{label}</span>
+      <div className="text-sm">{children}</div>
+    </div>
+  );
+}
+
 function executionDate(execution: N8nExecution) {
   return execution.startedAt ?? execution.stoppedAt ?? null;
 }
@@ -1285,11 +1294,3 @@ function EmptyOrg() {
   );
 }
 
-function Field({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex flex-col gap-1">
-      <span className="text-[10px] uppercase tracking-wide text-muted-foreground">{label}</span>
-      <div className="text-sm">{children}</div>
-    </div>
-  );
-}
