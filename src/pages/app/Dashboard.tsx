@@ -295,7 +295,7 @@ export default function Dashboard() {
 
       <div className="grid md:grid-cols-2 gap-4">
         <KpiCard icon={Ticket} label="Tickets criados via n8n (7d)" value={kpi.n8nTickets} loading={loading} />
-        <KpiCard icon={MessageSquare} label="Tickets comentados via n8n (7d)" value={kpi.n8nComments} loading={loading} />
+        <KpiCard icon={MessageSquare} label="Tickets comentados via n8n (7d)" value={kpi.n8nComments} loading={loading} onClick={openCommentsDrawer} />
       </div>
 
       <Card>
