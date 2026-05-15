@@ -1026,9 +1026,15 @@ function DetailRow({ label, value }: { label: string; value: ReactNode }) {
   );
 }
 
-function KpiCard({ icon: Icon, label, value, loading, variant = "default" }: { icon: LucideIcon; label: string; value: number | string; loading: boolean; variant?: "default" | "warning" }) {
+function KpiCard({ icon: Icon, label, value, loading, variant = "default", onClick }: { icon: LucideIcon; label: string; value: number | string; loading: boolean; variant?: "default" | "warning"; onClick?: () => void }) {
   return (
-    <Card>
+    <Card
+      onClick={onClick}
+      className={onClick ? "cursor-pointer hover:border-primary/50 hover:shadow-md transition-all" : undefined}
+      role={onClick ? "button" : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      onKeyDown={onClick ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onClick(); } } : undefined}
+    >
       <CardContent className="p-5 flex items-center gap-4">
         <div className={`h-11 w-11 rounded-lg grid place-items-center ${
           variant === "warning" ? "bg-destructive/10 text-destructive" : "bg-primary-soft text-primary"
