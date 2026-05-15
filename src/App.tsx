@@ -38,6 +38,7 @@ const App = () => (
               <Route path="messages" element={<Messages />} />
               <Route path="rules" element={<Rules />} />
               <Route path="zoho" element={<Zoho />} />
+              <Route path="n8n" element={<N8nIntegration />} />
               <Route path="tickets" element={<Tickets />} />
               <Route path="reports" element={<Reports />} />
               <Route path="logs" element={<Logs />} />
