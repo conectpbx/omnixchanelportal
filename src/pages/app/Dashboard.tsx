@@ -301,7 +301,15 @@ export default function Dashboard() {
         }));
       }
     } catch (e: unknown) {
-      setExecError(e instanceof Error ? e.message : "Erro ao buscar execuções");
+      const msg = e instanceof Error ? e.message : "Erro ao buscar execuções";
+      if (/n8n_not_configured/i.test(msg)) {
+        setExecError("n8n_not_configured");
+      } else if (/forbidden/i.test(msg)) {
+        setExecError("forbidden");
+      } else {
+        setExecError(msg);
+      }
+      setExecutions([]);
     } finally {
       setExecLoading(false);
     }
