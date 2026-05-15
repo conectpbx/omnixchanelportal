@@ -522,6 +522,39 @@ export default function Dashboard() {
           ) : null}
         </DialogContent>
       </Dialog>
+
+      <Sheet open={commentsOpen} onOpenChange={setCommentsOpen}>
+        <SheetContent className="w-full sm:max-w-lg overflow-y-auto">
+          <SheetHeader>
+            <SheetTitle className="flex items-center gap-2"><MessageSquare className="h-4 w-4" /> Tickets comentados via n8n</SheetTitle>
+            <SheetDescription>Eventos n8n_commented dos últimos 7 dias.</SheetDescription>
+          </SheetHeader>
+          <div className="mt-5">
+            {commentsLoading ? (
+              <div className="space-y-2">{Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-14 w-full" />)}</div>
+            ) : commentsRows.length === 0 ? (
+              <p className="text-sm text-muted-foreground">Nenhum comentário registrado nos últimos 7 dias.</p>
+            ) : (
+              <ul className="divide-y">
+                {commentsRows.map((row) => {
+                  const ticketLabel = row.zoho_ticket_number ? `#${row.zoho_ticket_number}` : row.zoho_ticket_id ? `Zoho ${row.zoho_ticket_id}` : row.ticket_id ? `Ticket ${row.ticket_id.slice(0, 8)}` : "Ticket sem referência";
+                  return (
+                    <li key={row.id} className="py-3 flex items-start gap-3">
+                      <span className="mt-1.5 h-2 w-2 rounded-full bg-success shrink-0" />
+                      <div className="flex-1 min-w-0">
+                        <div className="text-sm font-medium truncate">{ticketLabel}</div>
+                        {row.subject && <div className="text-xs text-muted-foreground truncate">{row.subject}</div>}
+                        {row.message && <div className="text-xs text-muted-foreground truncate mt-0.5">{row.message}</div>}
+                      </div>
+                      <div className="text-xs text-muted-foreground whitespace-nowrap shrink-0">{new Date(row.created_at).toLocaleString("pt-BR")}</div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }
