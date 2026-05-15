@@ -20,6 +20,7 @@ const NAV = [
   { to: "/app/messages", label: "Mensagens", icon: MessageSquare },
   { to: "/app/rules", label: "Regras de automação", icon: Workflow },
   { to: "/app/zoho", label: "Integração Zoho", icon: Settings2 },
+  { to: "/app/n8n", label: "Integração n8n", icon: Workflow },
   { to: "/app/tickets", label: "Tickets", icon: Ticket },
   { to: "/app/reports", label: "Relatórios", icon: BarChart3 },
   { to: "/app/logs", label: "Logs de eventos", icon: ScrollText },
