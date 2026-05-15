@@ -415,6 +415,13 @@ export default function Dashboard() {
         <CardContent>
           {execLoading && executions === null ? (
             <div className="space-y-2">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}</div>
+          ) : execError === "n8n_not_configured" ? (
+            <div className="flex flex-col items-start gap-2 py-2">
+              <p className="text-sm text-muted-foreground">Esta organização ainda não tem credenciais do n8n configuradas.</p>
+              <Button asChild size="sm" variant="outline"><Link to="/app/n8n">Configurar integração n8n</Link></Button>
+            </div>
+          ) : execError === "forbidden" ? (
+            <p className="text-sm text-muted-foreground">Você não tem permissão para visualizar execuções do n8n nesta organização.</p>
           ) : execError ? (
             <p className="text-sm text-destructive">{execError}</p>
           ) : !executions || executions.length === 0 ? (
