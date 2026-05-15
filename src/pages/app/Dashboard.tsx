@@ -67,6 +67,54 @@ export default function Dashboard() {
   const [execError, setExecError] = useState<string | null>(null);
   const [selectedExec, setSelectedExec] = useState<N8nExecutionDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [commentsOpen, setCommentsOpen] = useState(false);
+  const [commentsLoading, setCommentsLoading] = useState(false);
+  const [commentsRows, setCommentsRows] = useState<Array<{ id: string; created_at: string; message: string | null; ticket_id: string | null; zoho_ticket_number: string | null; zoho_ticket_id: string | null; subject: string | null }>>([]);
+
+  const loadN8nComments = useCallback(async () => {
+    if (!organizationId) return;
+    setCommentsLoading(true);
+    try {
+      const since = new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString();
+      const { data } = await supabase
+        .from("ticket_events")
+        .select("id, created_at, message, ticket_id, metadata")
+        .eq("organization_id", organizationId)
+        .eq("event_type", "n8n_commented")
+        .gte("created_at", since)
+        .order("created_at", { ascending: false })
+        .limit(200);
+      const events = (data ?? []) as Array<{ id: string; created_at: string; message: string | null; ticket_id: string | null; metadata: Record<string, unknown> | null }>;
+      const ticketIds = Array.from(new Set(events.map((e) => e.ticket_id).filter((v): v is string => !!v)));
+      const subjectMap = new Map<string, { subject: string | null; zoho_ticket_number: string | null; zoho_ticket_id: string | null }>();
+      if (ticketIds.length > 0) {
+        const { data: tk } = await supabase
+          .from("zoho_tickets")
+          .select("id, subject, zoho_ticket_number, zoho_ticket_id")
+          .in("id", ticketIds);
+        for (const t of (tk ?? []) as Array<{ id: string; subject: string | null; zoho_ticket_number: string | null; zoho_ticket_id: string | null }>) {
+          subjectMap.set(t.id, { subject: t.subject, zoho_ticket_number: t.zoho_ticket_number, zoho_ticket_id: t.zoho_ticket_id });
+        }
+      }
+      setCommentsRows(events.map((e) => {
+        const fromTicket = e.ticket_id ? subjectMap.get(e.ticket_id) : null;
+        const meta = (e.metadata ?? {}) as { zoho_ticket_number?: string | null; zoho_ticket_id?: string | null };
+        return {
+          id: e.id,
+          created_at: e.created_at,
+          message: e.message,
+          ticket_id: e.ticket_id,
+          zoho_ticket_number: fromTicket?.zoho_ticket_number ?? meta.zoho_ticket_number ?? null,
+          zoho_ticket_id: fromTicket?.zoho_ticket_id ?? meta.zoho_ticket_id ?? null,
+          subject: fromTicket?.subject ?? null,
+        };
+      }));
+    } finally {
+      setCommentsLoading(false);
+    }
+  }, [organizationId]);
+
+  const openCommentsDrawer = () => { setCommentsOpen(true); void loadN8nComments(); };
 
   const loadDashboard = useCallback(async (showSpinner = false) => {
     if (!organizationId) { setLoading(false); return; }
