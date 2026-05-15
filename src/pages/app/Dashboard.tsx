@@ -4,7 +4,7 @@ import { invokeEdgeFunction } from "@/lib/edge-functions";
 import { useAutoRefresh } from "@/hooks/useAutoRefresh";
 import { useActiveOrg } from "@/hooks/useActiveOrg";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Activity, CheckCircle2, MessageSquare, Workflow, Ticket, AlertTriangle, Smartphone, Cloud, RefreshCw, PlayCircle, ChevronRight, XCircle, Loader2, Clock, Zap, Code2, Hash, Timer, AlertCircle, Inbox } from "lucide-react";
+import { Activity, CheckCircle2, MessageSquare, Workflow, Ticket, AlertTriangle, Smartphone, Cloud, RefreshCw, PlayCircle, ChevronRight, XCircle, Loader2, Clock, Zap, Code2, Hash, Timer, AlertCircle, Inbox, ExternalLink } from "lucide-react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import type { LucideIcon } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -70,6 +70,64 @@ export default function Dashboard() {
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [commentsLoading, setCommentsLoading] = useState(false);
   const [commentsRows, setCommentsRows] = useState<Array<{ id: string; created_at: string; message: string | null; ticket_id: string | null; zoho_ticket_number: string | null; zoho_ticket_id: string | null; subject: string | null }>>([]);
+  const [ticketDetailOpen, setTicketDetailOpen] = useState(false);
+  const [ticketDetailLoading, setTicketDetailLoading] = useState(false);
+  const [ticketDetail, setTicketDetail] = useState<{
+    ticket: { id: string; subject: string | null; status: string | null; zoho_ticket_id: string | null; zoho_ticket_number: string | null; created_at: string; updated_at: string | null; error_message: string | null } | null;
+    fallback: { zoho_ticket_id: string | null; zoho_ticket_number: string | null; subject: string | null } | null;
+    events: Array<{ id: string; event_type: string; actor_type: string; message: string | null; created_at: string }>;
+    deskUrl: string | null;
+  } | null>(null);
+
+  const openTicketDetail = useCallback(async (row: { ticket_id: string | null; zoho_ticket_id: string | null; zoho_ticket_number: string | null; subject: string | null }) => {
+    if (!organizationId) return;
+    setTicketDetailOpen(true);
+    setTicketDetailLoading(true);
+    setTicketDetail(null);
+    try {
+      let ticket: { id: string; subject: string | null; status: string | null; zoho_ticket_id: string | null; zoho_ticket_number: string | null; created_at: string; updated_at: string | null; error_message: string | null } | null = null;
+      if (row.ticket_id) {
+        const { data } = await supabase
+          .from("zoho_tickets")
+          .select("id, subject, status, zoho_ticket_id, zoho_ticket_number, created_at, updated_at, error_message")
+          .eq("organization_id", organizationId)
+          .eq("id", row.ticket_id)
+          .maybeSingle();
+        ticket = (data as typeof ticket) ?? null;
+      }
+      let events: Array<{ id: string; event_type: string; actor_type: string; message: string | null; created_at: string }> = [];
+      if (row.ticket_id) {
+        const { data: ev } = await supabase
+          .from("ticket_events")
+          .select("id, event_type, actor_type, message, created_at")
+          .eq("organization_id", organizationId)
+          .eq("ticket_id", row.ticket_id)
+          .order("created_at", { ascending: false })
+          .limit(50);
+        events = (ev ?? []) as typeof events;
+      }
+      const zid = ticket?.zoho_ticket_id ?? row.zoho_ticket_id;
+      let deskUrl: string | null = null;
+      if (zid) {
+        const { data: integ } = await supabase
+          .from("zoho_integrations")
+          .select("data_center, org_id")
+          .eq("organization_id", organizationId)
+          .eq("is_active", true)
+          .maybeSingle();
+        const dc = (integ as { data_center?: string } | null)?.data_center ?? "com";
+        deskUrl = `https://desk.zoho.${dc}/support/Tickets/details/${zid}`;
+      }
+      setTicketDetail({
+        ticket,
+        fallback: ticket ? null : { zoho_ticket_id: row.zoho_ticket_id, zoho_ticket_number: row.zoho_ticket_number, subject: row.subject },
+        events,
+        deskUrl,
+      });
+    } finally {
+      setTicketDetailLoading(false);
+    }
+  }, [organizationId]);
 
   const loadN8nComments = useCallback(async () => {
     if (!organizationId) return;
@@ -539,14 +597,20 @@ export default function Dashboard() {
                 {commentsRows.map((row) => {
                   const ticketLabel = row.zoho_ticket_number ? `#${row.zoho_ticket_number}` : row.zoho_ticket_id ? `Zoho ${row.zoho_ticket_id}` : row.ticket_id ? `Ticket ${row.ticket_id.slice(0, 8)}` : "Ticket sem referência";
                   return (
-                    <li key={row.id} className="py-3 flex items-start gap-3">
-                      <span className="mt-1.5 h-2 w-2 rounded-full bg-success shrink-0" />
-                      <div className="flex-1 min-w-0">
-                        <div className="text-sm font-medium truncate">{ticketLabel}</div>
-                        {row.subject && <div className="text-xs text-muted-foreground truncate">{row.subject}</div>}
-                        {row.message && <div className="text-xs text-muted-foreground truncate mt-0.5">{row.message}</div>}
-                      </div>
-                      <div className="text-xs text-muted-foreground whitespace-nowrap shrink-0">{new Date(row.created_at).toLocaleString("pt-BR")}</div>
+                    <li key={row.id}>
+                      <button
+                        type="button"
+                        onClick={() => openTicketDetail(row)}
+                        className="w-full text-left py-3 flex items-start gap-3 rounded-md hover:bg-muted/50 px-2 -mx-2 transition-colors group"
+                      >
+                        <span className="mt-1.5 h-2 w-2 rounded-full bg-success shrink-0" />
+                        <div className="flex-1 min-w-0">
+                          <div className="text-sm font-medium truncate flex items-center gap-1.5">{ticketLabel}<ChevronRight className="h-3.5 w-3.5 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" /></div>
+                          {row.subject && <div className="text-xs text-muted-foreground truncate">{row.subject}</div>}
+                          {row.message && <div className="text-xs text-muted-foreground truncate mt-0.5">{row.message}</div>}
+                        </div>
+                        <div className="text-xs text-muted-foreground whitespace-nowrap shrink-0">{new Date(row.created_at).toLocaleString("pt-BR")}</div>
+                      </button>
                     </li>
                   );
                 })}
@@ -555,6 +619,81 @@ export default function Dashboard() {
           </div>
         </SheetContent>
       </Sheet>
+
+      <Dialog open={ticketDetailOpen} onOpenChange={setTicketDetailOpen}>
+        <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Ticket className="h-4 w-4" />
+              {ticketDetail?.ticket?.zoho_ticket_number
+                ? `#${ticketDetail.ticket.zoho_ticket_number}`
+                : ticketDetail?.fallback?.zoho_ticket_number
+                  ? `#${ticketDetail.fallback.zoho_ticket_number}`
+                  : "Detalhes do ticket"}
+            </DialogTitle>
+            <DialogDescription>
+              {ticketDetail?.ticket?.subject ?? ticketDetail?.fallback?.subject ?? "Informações do ticket Zoho e histórico de eventos."}
+            </DialogDescription>
+          </DialogHeader>
+          {ticketDetailLoading ? (
+            <div className="space-y-2">{Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-10 w-full" />)}</div>
+          ) : ticketDetail ? (
+            <div className="space-y-5">
+              {ticketDetail.ticket ? (
+                <div className="grid grid-cols-2 gap-3 text-sm">
+                  <Field label="Status"><Badge variant={ticketDetail.ticket.status === "created" ? "default" : ticketDetail.ticket.status === "failed" ? "destructive" : "secondary"}>{ticketDetail.ticket.status ?? "—"}</Badge></Field>
+                  <Field label="Número Zoho">{ticketDetail.ticket.zoho_ticket_number ?? "—"}</Field>
+                  <Field label="ID Zoho"><span className="font-mono text-xs">{ticketDetail.ticket.zoho_ticket_id ?? "—"}</span></Field>
+                  <Field label="ID interno"><span className="font-mono text-xs">{ticketDetail.ticket.id.slice(0, 8)}…</span></Field>
+                  <Field label="Criado">{new Date(ticketDetail.ticket.created_at).toLocaleString("pt-BR")}</Field>
+                  <Field label="Atualizado">{ticketDetail.ticket.updated_at ? new Date(ticketDetail.ticket.updated_at).toLocaleString("pt-BR") : "—"}</Field>
+                  {ticketDetail.ticket.error_message && (
+                    <div className="col-span-2 text-xs p-2 rounded-md bg-destructive/10 text-destructive">{ticketDetail.ticket.error_message}</div>
+                  )}
+                </div>
+              ) : (
+                <div className="text-sm text-muted-foreground p-3 rounded-md border border-dashed">
+                  Este evento não está vinculado a um ticket interno. Referência Zoho:{" "}
+                  <span className="font-mono">{ticketDetail.fallback?.zoho_ticket_number ?? ticketDetail.fallback?.zoho_ticket_id ?? "—"}</span>
+                </div>
+              )}
+
+              {ticketDetail.deskUrl && (
+                <div>
+                  <a href={ticketDetail.deskUrl} target="_blank" rel="noreferrer">
+                    <Button variant="outline" size="sm" className="gap-2">
+                      <ExternalLink className="h-3.5 w-3.5" /> Abrir no Zoho Desk
+                    </Button>
+                  </a>
+                </div>
+              )}
+
+              <div>
+                <div className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-2">Histórico de eventos</div>
+                {ticketDetail.events.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">Sem eventos registrados.</p>
+                ) : (
+                  <ul className="divide-y border rounded-md">
+                    {ticketDetail.events.map((ev) => (
+                      <li key={ev.id} className="p-3 flex items-start gap-3">
+                        <span className={`mt-1.5 h-2 w-2 rounded-full shrink-0 ${ev.event_type === "n8n_commented" ? "bg-success" : ev.event_type === "n8n_created" ? "bg-primary" : "bg-muted-foreground"}`} />
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <Badge variant="outline" className="text-[10px]">{ev.event_type}</Badge>
+                            <span className="text-[10px] text-muted-foreground uppercase">{ev.actor_type}</span>
+                          </div>
+                          {ev.message && <div className="text-xs text-muted-foreground mt-1 break-words">{ev.message}</div>}
+                        </div>
+                        <div className="text-[11px] text-muted-foreground whitespace-nowrap">{new Date(ev.created_at).toLocaleString("pt-BR")}</div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+          ) : null}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -1142,6 +1281,15 @@ function EmptyOrg() {
       <p className="text-muted-foreground mt-2 text-sm">
         Você ainda não pertence a nenhuma organização. Solicite ao administrador da plataforma para vincular sua conta.
       </p>
+    </div>
+  );
+}
+
+function Field({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="text-[10px] uppercase tracking-wide text-muted-foreground">{label}</span>
+      <div className="text-sm">{children}</div>
     </div>
   );
 }
