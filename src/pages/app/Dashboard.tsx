@@ -11,6 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 
@@ -66,6 +67,54 @@ export default function Dashboard() {
   const [execError, setExecError] = useState<string | null>(null);
   const [selectedExec, setSelectedExec] = useState<N8nExecutionDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [commentsOpen, setCommentsOpen] = useState(false);
+  const [commentsLoading, setCommentsLoading] = useState(false);
+  const [commentsRows, setCommentsRows] = useState<Array<{ id: string; created_at: string; message: string | null; ticket_id: string | null; zoho_ticket_number: string | null; zoho_ticket_id: string | null; subject: string | null }>>([]);
+
+  const loadN8nComments = useCallback(async () => {
+    if (!organizationId) return;
+    setCommentsLoading(true);
+    try {
+      const since = new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString();
+      const { data } = await supabase
+        .from("ticket_events")
+        .select("id, created_at, message, ticket_id, metadata")
+        .eq("organization_id", organizationId)
+        .eq("event_type", "n8n_commented")
+        .gte("created_at", since)
+        .order("created_at", { ascending: false })
+        .limit(200);
+      const events = (data ?? []) as Array<{ id: string; created_at: string; message: string | null; ticket_id: string | null; metadata: Record<string, unknown> | null }>;
+      const ticketIds = Array.from(new Set(events.map((e) => e.ticket_id).filter((v): v is string => !!v)));
+      const subjectMap = new Map<string, { subject: string | null; zoho_ticket_number: string | null; zoho_ticket_id: string | null }>();
+      if (ticketIds.length > 0) {
+        const { data: tk } = await supabase
+          .from("zoho_tickets")
+          .select("id, subject, zoho_ticket_number, zoho_ticket_id")
+          .in("id", ticketIds);
+        for (const t of (tk ?? []) as Array<{ id: string; subject: string | null; zoho_ticket_number: string | null; zoho_ticket_id: string | null }>) {
+          subjectMap.set(t.id, { subject: t.subject, zoho_ticket_number: t.zoho_ticket_number, zoho_ticket_id: t.zoho_ticket_id });
+        }
+      }
+      setCommentsRows(events.map((e) => {
+        const fromTicket = e.ticket_id ? subjectMap.get(e.ticket_id) : null;
+        const meta = (e.metadata ?? {}) as { zoho_ticket_number?: string | null; zoho_ticket_id?: string | null };
+        return {
+          id: e.id,
+          created_at: e.created_at,
+          message: e.message,
+          ticket_id: e.ticket_id,
+          zoho_ticket_number: fromTicket?.zoho_ticket_number ?? meta.zoho_ticket_number ?? null,
+          zoho_ticket_id: fromTicket?.zoho_ticket_id ?? meta.zoho_ticket_id ?? null,
+          subject: fromTicket?.subject ?? null,
+        };
+      }));
+    } finally {
+      setCommentsLoading(false);
+    }
+  }, [organizationId]);
+
+  const openCommentsDrawer = () => { setCommentsOpen(true); void loadN8nComments(); };
 
   const loadDashboard = useCallback(async (showSpinner = false) => {
     if (!organizationId) { setLoading(false); return; }
@@ -246,7 +295,7 @@ export default function Dashboard() {
 
       <div className="grid md:grid-cols-2 gap-4">
         <KpiCard icon={Ticket} label="Tickets criados via n8n (7d)" value={kpi.n8nTickets} loading={loading} />
-        <KpiCard icon={MessageSquare} label="Tickets comentados via n8n (7d)" value={kpi.n8nComments} loading={loading} />
+        <KpiCard icon={MessageSquare} label="Tickets comentados via n8n (7d)" value={kpi.n8nComments} loading={loading} onClick={openCommentsDrawer} />
       </div>
 
       <Card>
@@ -473,6 +522,39 @@ export default function Dashboard() {
           ) : null}
         </DialogContent>
       </Dialog>
+
+      <Sheet open={commentsOpen} onOpenChange={setCommentsOpen}>
+        <SheetContent className="w-full sm:max-w-lg overflow-y-auto">
+          <SheetHeader>
+            <SheetTitle className="flex items-center gap-2"><MessageSquare className="h-4 w-4" /> Tickets comentados via n8n</SheetTitle>
+            <SheetDescription>Eventos n8n_commented dos últimos 7 dias.</SheetDescription>
+          </SheetHeader>
+          <div className="mt-5">
+            {commentsLoading ? (
+              <div className="space-y-2">{Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-14 w-full" />)}</div>
+            ) : commentsRows.length === 0 ? (
+              <p className="text-sm text-muted-foreground">Nenhum comentário registrado nos últimos 7 dias.</p>
+            ) : (
+              <ul className="divide-y">
+                {commentsRows.map((row) => {
+                  const ticketLabel = row.zoho_ticket_number ? `#${row.zoho_ticket_number}` : row.zoho_ticket_id ? `Zoho ${row.zoho_ticket_id}` : row.ticket_id ? `Ticket ${row.ticket_id.slice(0, 8)}` : "Ticket sem referência";
+                  return (
+                    <li key={row.id} className="py-3 flex items-start gap-3">
+                      <span className="mt-1.5 h-2 w-2 rounded-full bg-success shrink-0" />
+                      <div className="flex-1 min-w-0">
+                        <div className="text-sm font-medium truncate">{ticketLabel}</div>
+                        {row.subject && <div className="text-xs text-muted-foreground truncate">{row.subject}</div>}
+                        {row.message && <div className="text-xs text-muted-foreground truncate mt-0.5">{row.message}</div>}
+                      </div>
+                      <div className="text-xs text-muted-foreground whitespace-nowrap shrink-0">{new Date(row.created_at).toLocaleString("pt-BR")}</div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }
@@ -1026,9 +1108,15 @@ function DetailRow({ label, value }: { label: string; value: ReactNode }) {
   );
 }
 
-function KpiCard({ icon: Icon, label, value, loading, variant = "default" }: { icon: LucideIcon; label: string; value: number | string; loading: boolean; variant?: "default" | "warning" }) {
+function KpiCard({ icon: Icon, label, value, loading, variant = "default", onClick }: { icon: LucideIcon; label: string; value: number | string; loading: boolean; variant?: "default" | "warning"; onClick?: () => void }) {
   return (
-    <Card>
+    <Card
+      onClick={onClick}
+      className={onClick ? "cursor-pointer hover:border-primary/50 hover:shadow-md transition-all" : undefined}
+      role={onClick ? "button" : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      onKeyDown={onClick ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onClick(); } } : undefined}
+    >
       <CardContent className="p-5 flex items-center gap-4">
         <div className={`h-11 w-11 rounded-lg grid place-items-center ${
           variant === "warning" ? "bg-destructive/10 text-destructive" : "bg-primary-soft text-primary"
