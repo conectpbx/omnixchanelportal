@@ -12,6 +12,7 @@ import Instances from "./pages/app/Instances";
 import Messages from "./pages/app/Messages";
 import Rules from "./pages/app/Rules";
 import Zoho from "./pages/app/Zoho";
+import N8nIntegration from "./pages/app/N8nIntegration";
 import Tickets from "./pages/app/Tickets";
 import Reports from "./pages/app/Reports";
 import Logs from "./pages/app/Logs";
@@ -37,6 +38,7 @@ const App = () => (
               <Route path="messages" element={<Messages />} />
               <Route path="rules" element={<Rules />} />
               <Route path="zoho" element={<Zoho />} />
+              <Route path="n8n" element={<N8nIntegration />} />
               <Route path="tickets" element={<Tickets />} />
               <Route path="reports" element={<Reports />} />
               <Route path="logs" element={<Logs />} />
