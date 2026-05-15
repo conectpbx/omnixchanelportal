@@ -95,7 +95,11 @@ Deno.serve(async (req) => {
   if (operation === "execution_detail" && !body.execution_id) return jsonResponse({ error: "missing_execution_id" }, 400);
 
   const admin = serviceClient();
-  if (!(await roleAllowed(admin, userRes.user.id, organizationId))) return jsonResponse({ error: "forbidden" }, 403);
+  const isReadOnly = ["executions", "execution_detail", "ping"].includes(operation);
+  const allowed = isReadOnly
+    ? await isMember(admin, userRes.user.id, organizationId)
+    : await roleAllowed(admin, userRes.user.id, organizationId, ["owner", "admin", "agent"]);
+  if (!allowed) return jsonResponse({ error: "forbidden" }, 403);
 
   const creds = await loadOrgN8nCreds(admin, organizationId);
   if (!creds) return jsonResponse({ error: "n8n_not_configured" }, 412);
