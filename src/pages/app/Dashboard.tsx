@@ -70,6 +70,64 @@ export default function Dashboard() {
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [commentsLoading, setCommentsLoading] = useState(false);
   const [commentsRows, setCommentsRows] = useState<Array<{ id: string; created_at: string; message: string | null; ticket_id: string | null; zoho_ticket_number: string | null; zoho_ticket_id: string | null; subject: string | null }>>([]);
+  const [ticketDetailOpen, setTicketDetailOpen] = useState(false);
+  const [ticketDetailLoading, setTicketDetailLoading] = useState(false);
+  const [ticketDetail, setTicketDetail] = useState<{
+    ticket: { id: string; subject: string | null; status: string | null; zoho_ticket_id: string | null; zoho_ticket_number: string | null; created_at: string; updated_at: string | null; error_message: string | null } | null;
+    fallback: { zoho_ticket_id: string | null; zoho_ticket_number: string | null; subject: string | null } | null;
+    events: Array<{ id: string; event_type: string; actor_type: string; message: string | null; created_at: string }>;
+    deskUrl: string | null;
+  } | null>(null);
+
+  const openTicketDetail = useCallback(async (row: { ticket_id: string | null; zoho_ticket_id: string | null; zoho_ticket_number: string | null; subject: string | null }) => {
+    if (!organizationId) return;
+    setTicketDetailOpen(true);
+    setTicketDetailLoading(true);
+    setTicketDetail(null);
+    try {
+      let ticket: { id: string; subject: string | null; status: string | null; zoho_ticket_id: string | null; zoho_ticket_number: string | null; created_at: string; updated_at: string | null; error_message: string | null } | null = null;
+      if (row.ticket_id) {
+        const { data } = await supabase
+          .from("zoho_tickets")
+          .select("id, subject, status, zoho_ticket_id, zoho_ticket_number, created_at, updated_at, error_message")
+          .eq("organization_id", organizationId)
+          .eq("id", row.ticket_id)
+          .maybeSingle();
+        ticket = (data as typeof ticket) ?? null;
+      }
+      let events: Array<{ id: string; event_type: string; actor_type: string; message: string | null; created_at: string }> = [];
+      if (row.ticket_id) {
+        const { data: ev } = await supabase
+          .from("ticket_events")
+          .select("id, event_type, actor_type, message, created_at")
+          .eq("organization_id", organizationId)
+          .eq("ticket_id", row.ticket_id)
+          .order("created_at", { ascending: false })
+          .limit(50);
+        events = (ev ?? []) as typeof events;
+      }
+      const zid = ticket?.zoho_ticket_id ?? row.zoho_ticket_id;
+      let deskUrl: string | null = null;
+      if (zid) {
+        const { data: integ } = await supabase
+          .from("zoho_integrations")
+          .select("data_center, org_id")
+          .eq("organization_id", organizationId)
+          .eq("is_active", true)
+          .maybeSingle();
+        const dc = (integ as { data_center?: string } | null)?.data_center ?? "com";
+        deskUrl = `https://desk.zoho.${dc}/support/Tickets/details/${zid}`;
+      }
+      setTicketDetail({
+        ticket,
+        fallback: ticket ? null : { zoho_ticket_id: row.zoho_ticket_id, zoho_ticket_number: row.zoho_ticket_number, subject: row.subject },
+        events,
+        deskUrl,
+      });
+    } finally {
+      setTicketDetailLoading(false);
+    }
+  }, [organizationId]);
 
   const loadN8nComments = useCallback(async () => {
     if (!organizationId) return;
