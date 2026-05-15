@@ -12,6 +12,7 @@ import Instances from "./pages/app/Instances";
 import Messages from "./pages/app/Messages";
 import Rules from "./pages/app/Rules";
 import Zoho from "./pages/app/Zoho";
+import N8nIntegration from "./pages/app/N8nIntegration";
 import Tickets from "./pages/app/Tickets";
 import Reports from "./pages/app/Reports";
 import Logs from "./pages/app/Logs";
