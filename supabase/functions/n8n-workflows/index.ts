@@ -14,9 +14,14 @@ type RequestBody = {
 
 type N8nCreds = { baseUrl: string; apiKey: string };
 
-const roleAllowed = async (admin: any, userId: string, orgId: string) => {
-  const checks = await Promise.all(["owner", "admin", "agent"].map((role) => admin.rpc("has_role", { _user_id: userId, _org_id: orgId, _role: role })));
+const roleAllowed = async (admin: any, userId: string, orgId: string, roles: string[]) => {
+  const checks = await Promise.all(roles.map((role) => admin.rpc("has_role", { _user_id: userId, _org_id: orgId, _role: role })));
   return checks.some(({ data }) => data === true);
+};
+
+const isMember = async (admin: any, userId: string, orgId: string) => {
+  const { data } = await admin.rpc("is_org_member", { _user_id: userId, _org_id: orgId });
+  return data === true;
 };
 
 const loadOrgN8nCreds = async (admin: any, orgId: string): Promise<N8nCreds | null> => {
@@ -90,7 +95,11 @@ Deno.serve(async (req) => {
   if (operation === "execution_detail" && !body.execution_id) return jsonResponse({ error: "missing_execution_id" }, 400);
 
   const admin = serviceClient();
-  if (!(await roleAllowed(admin, userRes.user.id, organizationId))) return jsonResponse({ error: "forbidden" }, 403);
+  const isReadOnly = ["executions", "execution_detail", "ping"].includes(operation);
+  const allowed = isReadOnly
+    ? await isMember(admin, userRes.user.id, organizationId)
+    : await roleAllowed(admin, userRes.user.id, organizationId, ["owner", "admin", "agent"]);
+  if (!allowed) return jsonResponse({ error: "forbidden" }, 403);
 
   const creds = await loadOrgN8nCreds(admin, organizationId);
   if (!creds) return jsonResponse({ error: "n8n_not_configured" }, 412);
