@@ -869,11 +869,11 @@ export default function Reports() {
               </defs>
               <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
               <XAxis dataKey="day" stroke="hsl(var(--muted-foreground))" fontSize={11} tickLine={false} axisLine={false} />
-              <YAxis stroke="hsl(var(--muted-foreground))" fontSize={11} tickLine={false} axisLine={false} />
+              <YAxis allowDecimals={false} domain={[0, 'auto']} stroke="hsl(var(--muted-foreground))" fontSize={11} tickLine={false} axisLine={false} />
               <Tooltip content={<ChartTooltip />} cursor={{ fill: "hsl(var(--muted) / 0.4)" }} />
               <Legend wrapperStyle={{ fontSize: 12 }} iconType="circle" />
-              <Area type="natural" dataKey="mensagens" name="Mensagens" stroke="hsl(var(--primary))" strokeWidth={2} fill="url(#gradMsg)" className="cursor-pointer" onClick={(payload) => openDayDetail(payload, "messages", "mensagens", "Mensagens")} />
-              <Area type="natural" dataKey="tickets" name="Tickets" stroke="hsl(var(--accent))" strokeWidth={2} fill="url(#gradTk)" className="cursor-pointer" onClick={(payload) => openDayDetail(payload, "tickets", "tickets", "Tickets")} />
+              <Area type="monotone" dataKey="mensagens" name="Mensagens" stroke="hsl(var(--primary))" strokeWidth={2} fill="url(#gradMsg)" className="cursor-pointer" onClick={(payload) => openDayDetail(payload, "messages", "mensagens", "Mensagens")} />
+              <Area type="monotone" dataKey="tickets" name="Tickets" stroke="hsl(var(--accent))" strokeWidth={2} fill="url(#gradTk)" className="cursor-pointer" onClick={(payload) => openDayDetail(payload, "tickets", "tickets", "Tickets")} />
             </AreaChart>
           </ResponsiveContainer>
         </CardContent>
@@ -891,7 +891,7 @@ export default function Reports() {
               <BarChart data={series} margin={{ top: 5, right: 10, left: -10, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
                 <XAxis dataKey="day" stroke="hsl(var(--muted-foreground))" fontSize={11} tickLine={false} axisLine={false} />
-                <YAxis stroke="hsl(var(--muted-foreground))" fontSize={11} tickLine={false} axisLine={false} />
+                <YAxis allowDecimals={false} domain={[0, 'auto']} stroke="hsl(var(--muted-foreground))" fontSize={11} tickLine={false} axisLine={false} />
                 <Tooltip content={<ChartTooltip />} cursor={{ fill: "hsl(var(--muted) / 0.4)" }} />
                 <Legend wrapperStyle={{ fontSize: 12 }} iconType="circle" />
                 <Bar dataKey="grupos" name="Grupos" stackId="a" fill="hsl(var(--primary))" radius={[0, 0, 0, 0]} className="cursor-pointer" onClick={(payload) => openDayDetail(payload, "messages", "grupos", "Mensagens em grupos")} />
@@ -953,11 +953,11 @@ export default function Reports() {
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
                 <XAxis dataKey="day" stroke="hsl(var(--muted-foreground))" fontSize={11} tickLine={false} axisLine={false} />
-                <YAxis stroke="hsl(var(--muted-foreground))" fontSize={11} tickLine={false} axisLine={false} />
+                <YAxis allowDecimals={false} domain={[0, 'auto']} stroke="hsl(var(--muted-foreground))" fontSize={11} tickLine={false} axisLine={false} />
                 <Tooltip content={<ChartTooltip />} cursor={{ fill: "hsl(var(--muted) / 0.4)" }} />
                 <Legend wrapperStyle={{ fontSize: 12 }} iconType="circle" />
-                <Area type="natural" dataKey="sucesso" name="Sucesso" stroke="hsl(var(--success))" strokeWidth={2} fill="url(#gradOk)" className="cursor-pointer" onClick={(payload) => openDayDetail(payload, "n8n", "sucesso", "n8n com sucesso")} />
-                <Area type="natural" dataKey="erros" name="Erros" stroke="hsl(var(--destructive))" strokeWidth={2} fill="url(#gradErr)" className="cursor-pointer" onClick={(payload) => openDayDetail(payload, "n8n", "erros", "n8n com erros")} />
+                <Area type="monotone" dataKey="sucesso" name="Sucesso" stroke="hsl(var(--success))" strokeWidth={2} fill="url(#gradOk)" className="cursor-pointer" onClick={(payload) => openDayDetail(payload, "n8n", "sucesso", "n8n com sucesso")} />
+                <Area type="monotone" dataKey="erros" name="Erros" stroke="hsl(var(--destructive))" strokeWidth={2} fill="url(#gradErr)" className="cursor-pointer" onClick={(payload) => openDayDetail(payload, "n8n", "erros", "n8n com erros")} />
               </AreaChart>
             </ResponsiveContainer>
           </CardContent>
